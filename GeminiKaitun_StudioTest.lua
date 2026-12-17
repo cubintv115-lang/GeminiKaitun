@@ -1,6 +1,6 @@
 --!nocheck
 --[[
-    GeminiKaitun_StudioTest.lua — Automated 10-Test Suite for Roblox Studio
+    GeminiKaitun_StudioTest.lua — Automated 11-Test Suite for Roblox Studio
     Tests the real GeminiKaitun_Core module against a complete mocked Blox Fruits U30 tree:
       1. Config Sanitizer
       2. 2x EXP Codes & Bone Toggle
@@ -12,6 +12,7 @@
       8. BananaHub SSE Hop & New PlaceIds (79091703265657 / 100117331123089, Verifier, Tier-2 fallback)
       9. Guards, Haki/Berry Craft, TTK, Mirage V4, Blacksmith & Fishing
      10. Responsive UI Bounds/TextFits/TapTarget & Teardown (GeminiKaitun_Unload)
+     11. Loader Config Parity, ItemGoals Gating, AutoRejoin & Webhook
 ]]
 
 local Players = game:GetService("Players")
@@ -253,6 +254,15 @@ local function buildMockEnvironment(lp)
             return true
         elseif cmd == "StartQuest" then
             return true
+        elseif cmd == "ProExpert" or cmd == "SaberQuest" then
+            table.insert(mockState.Inventory, { Name = "Saber", Mastery = 1, Count = 1, Type = "Sword" })
+            return true
+        elseif cmd == "PoleQuest" then
+            table.insert(mockState.Inventory, { Name = "Pole (1st Form)", Mastery = 1, Count = 1, Type = "Sword" })
+            return true
+        elseif cmd == "CDKQuest" then
+            table.insert(mockState.Inventory, { Name = "Cursed Dual Katana", Mastery = 1, Count = 1, Type = "Sword" })
+            return true
         elseif string.find(cmd, "^Buy") then
             return true
         end
@@ -291,6 +301,30 @@ function StudioTest.RunAll(coreLoaderFn)
     end
     assertTrue(typeof(Core) == "table", "Core API must return a table")
 
+    -- Reset shared singleton state so RunAll() is 100% idempotent across repeated in-session runs
+    Core.State.Unloaded = false
+    Core.State.Running = false
+    Core.State._lastRejoinAt = nil
+    Core.State.CodesRedeemed = {}
+    Core.State.RacesV3Done = {}
+    Core.State.Inventory = {}
+    Core.State.U30SecretsFound = 0
+    Core.State.Flags = {}
+    Core.State.ExpansionHooks.RejoinOverride = nil
+    Core.State.ExpansionHooks.HttpRequestOverride = nil
+    Core.Config.ExpBoosters.AutoBone2xExp = true
+    Core.Config.Webhook.Enabled = false
+    Core.Config.Webhook.Url = ""
+    Core.Config.Performance.AutoRejoinOnKick = true
+    Core.Config.ItemGoals.Saber = true
+    Core.Config.ItemGoals.FarmPole = false
+    Core.Config.ItemGoals.CDK = true
+    Core.UI.Overrides = {}
+    if env.__GeminiRAMFiles then
+        env.__GeminiRAMFiles["GeminiKaitun_HopState.json"] = nil
+    end
+    Core.TargetedHop.VisitedJobIds = {}
+
     local results = {}
     local function runCase(id, name, fn)
         local ok, err = pcall(fn)
@@ -320,13 +354,17 @@ function StudioTest.RunAll(coreLoaderFn)
             assertTrue(r ~= "Draco", "Draco must be stripped from TargetRaces")
         end
 
-        -- Validate SettingFarm + getgenv().Team mapper (TeddyHub-style loader config)
+        -- Validate complete SettingFarm + getgenv().Team mapper (full user loader config)
         local fakeEnv = {
             Team = "Marines",
             SettingFarm = {
                 ["Fruits"] = {
                     ["Fruit"] = {
                         ["EatFruitFromStorage"] = true,
+                        ["AutoRollGacha"] = false,
+                        ["AutoStoreFruits"] = true,
+                        ["AutoBuyDealerStock"] = false,
+                        ["AutoAwakenBuddhaZ"] = false,
                         ["FruitEat"] = {
                             [1] = { "Light-Light", "Magma-Magma" },
                             [2] = { "Buddha-Buddha" },
@@ -337,12 +375,34 @@ function StudioTest.RunAll(coreLoaderFn)
                 ["Boost FPS"] = { ["FpsBoost"] = true },
                 ["Lock Fps"] = { ["Enabled"] = true, ["FpsCap"] = 60 },
                 ["Settings"] = {
+                    ["TargetMaxLevel"] = 2800,
                     ["TweenSpeed"] = 180,
+                    ["FastAttack"] = false,
+                    ["BringMobs"] = false,
                     ["TripleQuest"] = true,
                     ["AutoAddStats"] = true,
+                    ["StatStrategy"] = "Melee_Def_Fruit",
                     ["RedeemCode"] = true,
+                    ["AutoBone2xExp"] = false,
+                    ["AutoUpdate30Secrets"] = false,
+                    ["AutoDungeonsU29"] = false,
+                    ["AutoMirageV4"] = false,
+                    ["AutoFishing"] = false,
+                    ["AutoBlacksmith"] = false,
+                    ["AutoAll6RacesV3"] = false,
+                    ["KeepRace"] = "Cyborg",
+                    ["PvpV3Mode"] = "AltOnly",
+                    ["SocialMode"] = "Solo",
+                    ["AltUsername"] = "AltPair01",
                     ["Sea2KeyHop"] = true,
+                    ["UseLocalRelay"] = false,
+                    ["HopMode"] = "PublicFallbackOnly",
+                    ["MaxPlayersPerServer"] = 6,
+                    ["RelayBaseUrl"] = "http://127.0.0.1:9999",
+                    ["AutoQueueOnTeleport"] = false,
                     ["HopIfFoundNearExploiter"] = true,
+                    ["AutoRejoinOnKick"] = false,
+                    ["AntiAFK"] = false,
                     ["Mastery"] = false,
                 },
                 ["Farm"] = {
@@ -350,26 +410,75 @@ function StudioTest.RunAll(coreLoaderFn)
                         ["FarmPole"] = false,
                         ["FarmItems"] = false,
                         ["CDK"] = true,
+                        ["TTK"] = false,
                         ["Saber"] = true,
                         ["SoulGuita"] = true,
                         ["SoulGuitaHop"] = true,
                         ["SwanFruitHop"] = true,
+                        ["DracoItems"] = false,
+                        ["AdvancedCombat"] = false,
+                        ["AutoHakiAndBerries"] = false,
                     },
+                },
+                ["Webhook"] = {
+                    ["Enabled"] = true,
+                    ["Url"] = "https://discord.com/api/webhooks/test",
+                    ["NotifyMilestones"] = true,
+                },
+                ["UI"] = {
+                    ["ToggleKey"] = "RightControl",
+                    ["ShowFloatingSparkle"] = false,
+                    ["AutoSaveJSON"] = false,
                 },
             },
         }
         local mapped = Core.SanitizeConfig(Core.ExtractSettingFarm(fakeEnv))
         assertEqual(mapped.Master.Team, "Marines", "Team must map to Master.Team")
+        assertEqual(mapped.Master.TargetMaxLevel, 2800, "TargetMaxLevel must map")
+        assertEqual(mapped.Master.AutoUpdate30Secrets, false, "AutoUpdate30Secrets must map")
         assertEqual(mapped.Performance.Disable3DRender, true, "White Screen must map to Disable3DRender")
         assertEqual(mapped.Performance.FPSBoost, true, "Boost FPS must map to FPSBoost")
         assertEqual(mapped.Performance.FPSCap, 60, "Lock Fps must map to FPSCap")
+        assertEqual(mapped.Performance.AutoRejoinOnKick, false, "AutoRejoinOnKick must map")
+        assertEqual(mapped.Performance.AntiAFK, false, "AntiAFK must map")
         assertEqual(mapped.Combat.TweenSpeed, 180, "TweenSpeed must map to Combat.TweenSpeed")
+        assertEqual(mapped.Combat.FastAttack, false, "FastAttack must map")
+        assertEqual(mapped.Combat.BringMobs, false, "BringMobs must map")
+        assertEqual(mapped.Stats.Strategy, "Melee_Def_Fruit", "StatStrategy must map")
+        assertEqual(mapped.ExpBoosters.AutoBone2xExp, false, "AutoBone2xExp must map")
+        assertEqual(mapped.DungeonsU29.Enabled, false, "AutoDungeonsU29 must map")
+        assertEqual(mapped.MirageAndV4Story.AutoMirageBlueGear, false, "AutoMirageV4 must map")
+        assertEqual(mapped.SmartKaitun.AutoFishing, false, "AutoFishing must map")
+        assertEqual(mapped.SmartKaitun.AutoBlacksmithAndScrolls, false, "AutoBlacksmith must map")
+        assertEqual(mapped.RacesV3.AutoAll6RacesV3, false, "AutoAll6RacesV3 must map")
+        assertEqual(mapped.RacesV3.FinalKeepRace, "Cyborg", "KeepRace must map")
+        assertEqual(mapped.RacesV3.PvpV3Mode, "AltOnly", "PvpV3Mode must map")
+        assertEqual(mapped.SocialPairing.Mode, "Solo", "SocialMode must map")
+        assertEqual(mapped.SocialPairing.AltUsername, "AltPair01", "AltUsername must map")
+        assertEqual(mapped.TargetedServerHop.UseLocalRelay, false, "UseLocalRelay must map")
+        assertEqual(mapped.TargetedServerHop.Mode, "PublicFallbackOnly", "HopMode must map")
+        assertEqual(mapped.TargetedServerHop.MaxPlayersPerServer, 6, "MaxPlayersPerServer must map")
+        assertEqual(mapped.TargetedServerHop.RelayBaseUrl, "http://127.0.0.1:9999", "RelayBaseUrl must map")
+        assertEqual(mapped.TargetedServerHop.AutoQueueOnTeleport, false, "AutoQueueOnTeleport must map")
         assertEqual(mapped.SafetyGuards.HopIfPlayerNear, true, "HopIfFoundNearExploiter must map")
         assertEqual(mapped.FruitStrategy.EatFruitFromStorage, true, "EatFruitFromStorage must map")
+        assertEqual(mapped.FruitStrategy.AutoRollGacha, false, "AutoRollGacha must map")
+        assertEqual(mapped.FruitStrategy.AutoBuyDealerStock, false, "AutoBuyDealerStock must map")
+        assertEqual(mapped.FruitStrategy.AutoAwakenBuddhaZ, false, "AutoAwakenBuddhaZ must map")
         assertEqual(mapped.FruitStrategy.CustomPriorityFruits[1], "Buddha-Buddha", "Group [2] must rank ahead of [1]")
         assertEqual(mapped.ItemGoals.CDK, true, "CDK toggle must map")
         assertEqual(mapped.ItemGoals.SkullGuitar, true, "SoulGuita toggle must map")
         assertEqual(mapped.ItemGoals.FarmPole, false, "FarmPole toggle must map")
+        assertEqual(mapped.ItemGoals.DojoBeltsAndDracoItems, false, "DracoItems toggle must map")
+        assertEqual(mapped.TTKManager.AutoBuyLegendarySwords, false, "TTK toggle must map")
+        assertEqual(mapped.FightingStyles.AutoAdvancedCombat, false, "AdvancedCombat toggle must map")
+        assertEqual(mapped.HakiSystem.AutoCraftHakiWithBerries, false, "AutoHakiAndBerries toggle must map")
+        assertEqual(mapped.Webhook.Enabled, true, "Webhook.Enabled must map")
+        assertEqual(mapped.Webhook.Url, "https://discord.com/api/webhooks/test", "Webhook.Url must map")
+        assertEqual(mapped.Webhook.NotifyMilestones, true, "Webhook.NotifyMilestones must map")
+        assertEqual(mapped.UI.ToggleKey, "RightControl", "UI.ToggleKey must map")
+        assertEqual(mapped.UI.ShowFloatingSparkle, false, "UI.ShowFloatingSparkle must map")
+        assertEqual(mapped.UI.AutoSaveJSON, false, "UI.AutoSaveJSON must map")
     end)
 
     -- TEST 2: 2x EXP Codes & Bone Toggle
@@ -540,6 +649,9 @@ function StudioTest.RunAll(coreLoaderFn)
             return { StatusCode = 404, Body = "{}" }
         end
 
+        if env.__GeminiRAMFiles then
+            env.__GeminiRAMFiles["GeminiKaitun_HopState.json"] = nil
+        end
         Core.TargetedHop.VisitedJobIds = {}
         local okHop = Core.TargetedHop.HopForTarget("CURSED_CAPTAIN", 79091703265657)
         assertTrue(okHop, "Relay hop should succeed")
@@ -629,9 +741,17 @@ function StudioTest.RunAll(coreLoaderFn)
         assertTrue(mockState.FishingTrophy, "Auto fishing must unlock Fishing Trophy")
     end)
 
-    -- TEST 10: Responsive UI Bounds, TextFits & Teardown
+    -- TEST 10: 3-Part Gemini Glassmorphism UI, Live Binding, Tap Targets, Bounds & Teardown
     runCase(10, "Responsive UI & Teardown", function()
+        Core.State.Level = 1
+        Core.State.CurrentSea = 1
+        Core.State.Beli = 5000000
+        Core.State.Fragments = 25000
+        Core.State.DoubleExpSeconds = 0
+        Core.State.Inventory["Cursed Dual Katana"] = nil
+        Core.State.Inventory["Advanced Combat"] = nil
         Core.UI.Build()
+
         local sg = Core.UI.ScreenGui
         assertTrue(sg ~= nil and sg.Parent ~= nil, "ScreenGui must be mounted")
         if Core.UI.RefreshHooks.UpdateResponsiveLayout then
@@ -641,15 +761,52 @@ function StudioTest.RunAll(coreLoaderFn)
 
         local vp = sg.AbsoluteSize
         local main = Core.UI.MainFrame
-        local p = main.AbsolutePosition - sg.AbsolutePosition
-        local s = main.AbsoluteSize
-        assertTrue(p.X >= -2 and p.Y >= -2 and p.X + s.X <= vp.X + 2 and p.Y + s.Y <= vp.Y + 2,
-            string.format("MainWindow out of bounds: pos=(%.0f,%.0f) size=(%.0f,%.0f) sg=(%.0f,%.0f)", p.X, p.Y, s.X, s.Y, vp.X, vp.Y))
-
-        -- Verify TextFits & tap targets on visible buttons/labels inside MainWindow & FloatingSparkle
+        local banner = Core.UI.TopBanner
         local fab = Core.UI.FloatingBtn
-        assertTrue(fab.AbsoluteSize.X >= 44 and fab.AbsoluteSize.Y >= 44, "FloatingSparkle must be >= 44x44")
+        assertTrue(main ~= nil and banner ~= nil and fab ~= nil, "All 3 UI parts must exist")
+        assertTrue(fab.AbsoluteSize.X >= 44 and fab.AbsoluteSize.Y >= 44, "FloatingGeminiOrb must be >= 44x44")
 
+        local function assertInsideVp(frame, name)
+            local p = frame.AbsolutePosition - sg.AbsolutePosition
+            local s = frame.AbsoluteSize
+            assertTrue(p.X >= -2 and p.Y >= -2 and p.X + s.X <= vp.X + 2 and p.Y + s.Y <= vp.Y + 2,
+                string.format("%s out of bounds: pos=(%.0f,%.0f) size=(%.0f,%.0f) sg=(%.0f,%.0f)", name, p.X, p.Y, s.X, s.Y, vp.X, vp.Y))
+        end
+        assertInsideVp(main, "GeminiStatsChecker")
+        assertInsideVp(banner, "TopTelemetryBanner")
+        assertInsideVp(fab, "FloatingGeminiOrb")
+
+        -- Zero Fake Data check: verify live bindings reflect real State values
+        local refs = Core.UI.Refs
+        assertTrue(string.find(refs.LevelLabel.Text, "1 / 3000", 1, true) ~= nil, "Level must reflect real State.Level=1")
+        assertTrue(string.find(refs.BeliLabel.Text, "5,000,000", 1, true) ~= nil, "Beli must format with commas")
+        assertTrue(string.find(refs.ThirdSeaLabel.Text, "✗", 1, true) ~= nil, "Sea 1 must show ✗ for Third Sea")
+
+        Core.State.Level = 2742
+        Core.State.CurrentSea = 3
+        Core.State.Beli = 14520000
+        Core.State.Fragments = 32450
+        Core.State.DoubleExpSeconds = 1122
+        Core.UI.RefreshHooks.RefreshTelemetry(true)
+        assertTrue(string.find(refs.LevelLabel.Text, "2742 / 3000", 1, true) ~= nil, "Level must update live")
+        assertTrue(string.find(refs.PctLabel.Text, "91.4%", 1, true) ~= nil, "Level % must update live")
+        assertTrue(string.find(refs.ThirdSeaLabel.Text, "✓", 1, true) ~= nil, "Sea 3 must show ✓")
+        assertTrue(string.find(refs.ExpTimerLabel.Text, "18:42", 1, true) ~= nil, "2x EXP timer must format 18:42")
+
+        -- Checklist dot color update (owned -> neon green, pending -> coral red, live transition)
+        assertEqual(refs.ChecklistDots["Godhuman"].Dot.BackgroundColor3, Color3.fromRGB(34, 197, 94), "Godhuman green when owned")
+        assertEqual(refs.ChecklistDots["Mirror Fractal"].Dot.BackgroundColor3, Color3.fromRGB(34, 197, 94), "Mirror Fractal green when owned")
+        assertEqual(refs.ChecklistDots["Cursed Dual Katana"].Dot.BackgroundColor3, Color3.fromRGB(248, 113, 113), "CDK red when pending")
+        assertEqual(refs.ChecklistDots["Advanced Combat"].Dot.BackgroundColor3, Color3.fromRGB(248, 113, 113), "Advanced Combat red when pending")
+
+        Core.State.Inventory["Advanced Combat"] = { Owned = true, Mastery = 1, Count = 1, Category = "Melee" }
+        Core.UI.RefreshHooks.RefreshTelemetry(true)
+        assertEqual(refs.ChecklistDots["Advanced Combat"].Dot.BackgroundColor3, Color3.fromRGB(34, 197, 94), "Advanced Combat turns green when unlocked live")
+        Core.State.Inventory["Advanced Combat"] = nil
+        Core.UI.RefreshHooks.RefreshTelemetry(true)
+        assertEqual(refs.ChecklistDots["Advanced Combat"].Dot.BackgroundColor3, Color3.fromRGB(248, 113, 113), "Advanced Combat turns red when cleared live")
+
+        -- Verify TextFits & >=44x44 tap targets on visible UI elements (drawer + default dashboard + banner + orb)
         local function checkObj(obj)
             if not obj:IsA("GuiObject") or not obj.Visible then return end
             if obj:IsA("TextButton") or obj:IsA("ImageButton") then
@@ -663,7 +820,20 @@ function StudioTest.RunAll(coreLoaderFn)
                 checkObj(ch)
             end
         end
+
+        -- Two-way sync: Bone 2x EXP config update refreshes switch + drawer tabs
+        Core.Config.ExpBoosters.AutoBone2xExp = false
+        Core.UI.RefreshHooks.RefreshTelemetry(true)
+        Core.UI.SetDrawer(true, "VAULT")
+        task.wait(0.05)
+        assertTrue(refs.DrawerView.Visible and not refs.CheckerView.Visible, "Drawer must open VAULT tab")
         checkObj(main)
+        Core.UI.SetDrawer(false)
+        task.wait(0.05)
+        assertTrue(refs.CheckerView.Visible and not refs.DrawerView.Visible, "CheckerView must restore cleanly")
+
+        checkObj(main)
+        checkObj(banner)
         checkObj(fab)
 
         -- Teardown check
@@ -672,6 +842,68 @@ function StudioTest.RunAll(coreLoaderFn)
         unloader()
         assertEqual(#Core.Connections, 0, "All connections must be disconnected on Unload")
         assertTrue(sg.Parent == nil, "ScreenGui must be destroyed on Unload")
+    end)
+
+    -- TEST 11: Item Goals Gating, AutoRejoinOnKick & Webhook
+    runCase(11, "Item Goals, AutoRejoin & Webhook", function()
+        Core.State.Unloaded = false
+        Core.State.CurrentSea = 1
+        Core.State.Level = 550
+        Core.State.Inventory["Saber"] = nil
+        Core.State.Inventory["Pole (1st Form)"] = nil
+        Core.State.Inventory["Cursed Dual Katana"] = nil
+        mockState.Inventory = {}
+        Core.SyncInventoryAndStats()
+
+        -- Gated Saber & Pole: disabled -> skipped; enabled -> unlocked
+        Core.Config.ItemGoals.Saber = false
+        Core.Config.ItemGoals.FarmPole = false
+        local okSkip = Core.WorldEvents.RunItemGoalsTick()
+        assertEqual(okSkip, false, "ItemGoals disabled must skip Saber & Pole")
+        assertTrue(not Core.HasItem("Saber") and not Core.HasItem("Pole (1st Form)"), "Disabled item goals must stay unowned")
+
+        Core.Config.ItemGoals.Saber = true
+        Core.Config.ItemGoals.FarmPole = true
+        Core.WorldEvents.RunItemGoalsTick()
+        Core.WorldEvents.RunItemGoalsTick()
+        assertTrue(Core.HasItem("Saber"), "Saber=true must run Saber puzzle at Lv 200+")
+        assertTrue(Core.HasItem("Pole (1st Form)"), "FarmPole=true must farm Enel at Lv 500+")
+
+        -- CDK gated at Lv 2200+ Sea 3
+        Core.State.CurrentSea = 3
+        Core.State.Level = 2250
+        Core.Config.ItemGoals.CDK = true
+        Core.WorldEvents.RunItemGoalsTick()
+        assertTrue(Core.HasItem("Cursed Dual Katana"), "CDK=true must progress CDK at Lv 2200+ Sea 3")
+
+        -- AutoRejoinOnKick toggle
+        Core.State._lastRejoinAt = nil
+        local rejoined = 0
+        Core.State.ExpansionHooks.RejoinOverride = function(_placeId)
+            rejoined = rejoined + 1
+        end
+        Core.Config.Performance.AutoRejoinOnKick = false
+        assertEqual(Core.WorldEvents.HandleKickOrError("Error 267"), false, "AutoRejoinOnKick=false must ignore kick")
+        Core.Config.Performance.AutoRejoinOnKick = true
+        assertEqual(Core.WorldEvents.HandleKickOrError("You were kicked (Error 267)"), true, "AutoRejoinOnKick=true must trigger rejoin")
+        assertEqual(rejoined, 1, "RejoinOverride must be invoked once")
+        Core.State.ExpansionHooks.RejoinOverride = nil
+
+        -- Webhook notifications toggle
+        local webhookPosts = {}
+        Core.State.ExpansionHooks.HttpRequestOverride = function(req)
+            table.insert(webhookPosts, req)
+            return { StatusCode = 204, Body = "" }
+        end
+        Core.Config.Webhook.Enabled = false
+        Core.Config.Webhook.Url = "https://discord.com/api/webhooks/mock"
+        assertEqual(Core.WorldEvents.SendWebhook("Milestone", "Reached Lv 3000"), false, "Webhook disabled must not send")
+        Core.Config.Webhook.Enabled = true
+        Core.Config.Webhook.NotifyMilestones = true
+        assertEqual(Core.WorldEvents.SendWebhook("Milestone", "Reached Lv 3000"), true, "Webhook enabled must send POST")
+        assertEqual(#webhookPosts, 1, "Webhook HTTP POST count must be 1")
+        assertTrue(string.find(webhookPosts[1].Body, "Reached Lv 3000", 1, true) ~= nil, "Webhook body must carry milestone message")
+        Core.State.ExpansionHooks.HttpRequestOverride = nil
     end)
 
     cleanupMocks()

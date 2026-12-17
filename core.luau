@@ -27,12 +27,16 @@ local Lighting = game:GetService("Lighting")
 local VirtualUser = game:GetService("VirtualUser")
 local MarketplaceService = game:GetService("MarketplaceService")
 local CoreGui = game:GetService("CoreGui")
+local GuiService = game:GetService("GuiService")
 
 local env = (typeof(getgenv) == "function" and getgenv()) or _G
 
 -- Clean re-execution: tear down any prior instance before booting
 if typeof(env.GeminiKaitun_Unload) == "function" then
     pcall(env.GeminiKaitun_Unload)
+end
+if typeof(env.GeminiKaitunUI_Unload) == "function" then
+    pcall(env.GeminiKaitunUI_Unload)
 end
 
 local LocalPlayer = Players.LocalPlayer
@@ -482,14 +486,10 @@ local function extractSettingFarmOverrides(targetEnv)
     if typeof(sf["Fruits"]) == "table" and typeof(sf["Fruits"]["Fruit"]) == "table" then
         local fTbl = sf["Fruits"]["Fruit"]
         ov.FruitStrategy = ov.FruitStrategy or {}
-        if typeof(fTbl["EatFruitFromStorage"]) == "boolean" then
-            ov.FruitStrategy.EatFruitFromStorage = fTbl["EatFruitFromStorage"]
-        end
-        if typeof(fTbl["AutoRollGacha"]) == "boolean" then
-            ov.FruitStrategy.AutoRollGacha = fTbl["AutoRollGacha"]
-        end
-        if typeof(fTbl["AutoStoreFruits"]) == "boolean" then
-            ov.FruitStrategy.AutoStoreFruits = fTbl["AutoStoreFruits"]
+        for _, key in ipairs({ "EatFruitFromStorage", "AutoRollGacha", "AutoStoreFruits", "AutoBuyDealerStock", "AutoAwakenBuddhaZ" }) do
+            if typeof(fTbl[key]) == "boolean" then
+                ov.FruitStrategy[key] = fTbl[key]
+            end
         end
         if typeof(fTbl["FruitEat"]) == "table" then
             local groupNums = {}
@@ -518,57 +518,70 @@ local function extractSettingFarmOverrides(targetEnv)
 
     if typeof(sf["Settings"]) == "table" then
         local s = sf["Settings"]
-        if tonumber(s["TweenSpeed"]) then
-            ov.Combat = ov.Combat or {}
-            ov.Combat.TweenSpeed = tonumber(s["TweenSpeed"])
+        local function setOv(sec, key, val)
+            ov[sec] = ov[sec] or {}
+            ov[sec][key] = val
         end
-        if typeof(s["TripleQuest"]) == "boolean" then
-            ov.SmartKaitun = ov.SmartKaitun or {}
-            ov.SmartKaitun.SmartQuestSkip = s["TripleQuest"]
+
+        local SETTINGS_BOOL_MAP = {
+            TripleQuest = { "SmartKaitun", "SmartQuestSkip" },
+            AutoAddStats = { "Stats", "AutoAddStats" },
+            RedeemCode = { "ExpBoosters", "AutoRedeem2xExpCodes" },
+            AutoBone2xExp = { "ExpBoosters", "AutoBone2xExp" },
+            Sea2KeyHop = { "TargetedServerHop", "Enabled" },
+            UseLocalRelay = { "TargetedServerHop", "UseLocalRelay" },
+            AutoQueueOnTeleport = { "TargetedServerHop", "AutoQueueOnTeleport" },
+            HopIfFoundNearExploiter = { "SafetyGuards", "HopIfPlayerNear" },
+            Mastery = { "SmartKaitun", "AutoEndgameMastery" },
+            FastAttack = { "Combat", "FastAttack" },
+            BringMobs = { "Combat", "BringMobs" },
+            AutoBuso = { "Combat", "AutoBuso" },
+            AutoKen = { "Combat", "AutoKen" },
+            AutoUpdate30Secrets = { "Master", "AutoUpdate30Secrets" },
+            AutoDungeonsU29 = { "DungeonsU29", "Enabled" },
+            AutoMirageV4 = { "MirageAndV4Story", "AutoMirageBlueGear" },
+            AutoFishing = { "SmartKaitun", "AutoFishing" },
+            AutoBlacksmith = { "SmartKaitun", "AutoBlacksmithAndScrolls" },
+            AutoAll6RacesV3 = { "RacesV3", "AutoAll6RacesV3" },
+            AutoRejoinOnKick = { "Performance", "AutoRejoinOnKick" },
+            AntiAFK = { "Performance", "AntiAFK" },
+        }
+        for srcKey, dst in pairs(SETTINGS_BOOL_MAP) do
+            if typeof(s[srcKey]) == "boolean" then
+                setOv(dst[1], dst[2], s[srcKey])
+            end
         end
-        if typeof(s["AutoAddStats"]) == "boolean" then
-            ov.Stats = ov.Stats or {}
-            ov.Stats.AutoAddStats = s["AutoAddStats"]
+
+        local SETTINGS_NUM_MAP = {
+            TargetMaxLevel = { "Master", "TargetMaxLevel" },
+            TweenSpeed = { "Combat", "TweenSpeed" },
+            MaxPlayersPerServer = { "TargetedServerHop", "MaxPlayersPerServer" },
+        }
+        for srcKey, dst in pairs(SETTINGS_NUM_MAP) do
+            if tonumber(s[srcKey]) then
+                setOv(dst[1], dst[2], tonumber(s[srcKey]))
+            end
         end
-        if typeof(s["StatStrategy"]) == "string" then
-            ov.Stats = ov.Stats or {}
-            ov.Stats.Strategy = s["StatStrategy"]
+
+        local SETTINGS_STR_MAP = {
+            StatStrategy = { "Stats", "Strategy" },
+            KeepRace = { "RacesV3", "FinalKeepRace" },
+            PvpV3Mode = { "RacesV3", "PvpV3Mode" },
+            SocialMode = { "SocialPairing", "Mode" },
+            AltUsername = { "SocialPairing", "AltUsername" },
+            HopMode = { "TargetedServerHop", "Mode" },
+        }
+        for srcKey, dst in pairs(SETTINGS_STR_MAP) do
+            if typeof(s[srcKey]) == "string" then
+                setOv(dst[1], dst[2], s[srcKey])
+            end
         end
-        if typeof(s["RedeemCode"]) == "boolean" then
-            ov.ExpBoosters = ov.ExpBoosters or {}
-            ov.ExpBoosters.AutoRedeem2xExpCodes = s["RedeemCode"]
-        end
-        if typeof(s["AutoBone2xExp"]) == "boolean" then
-            ov.ExpBoosters = ov.ExpBoosters or {}
-            ov.ExpBoosters.AutoBone2xExp = s["AutoBone2xExp"]
-        end
-        if typeof(s["Sea2KeyHop"]) == "boolean" then
-            ov.TargetedServerHop = ov.TargetedServerHop or {}
-            ov.TargetedServerHop.Enabled = s["Sea2KeyHop"]
-        end
-        if typeof(s["RelayBaseUrl"]) == "string" and s["RelayBaseUrl"] ~= "" then
-            ov.TargetedServerHop = ov.TargetedServerHop or {}
-            ov.TargetedServerHop.RelayBaseUrl = s["RelayBaseUrl"]
-        end
-        if typeof(s["HopIfFoundNearExploiter"]) == "boolean" then
-            ov.SafetyGuards = ov.SafetyGuards or {}
-            ov.SafetyGuards.HopIfPlayerNear = s["HopIfFoundNearExploiter"]
-        end
-        if typeof(s["Mastery"]) == "boolean" then
-            ov.SmartKaitun = ov.SmartKaitun or {}
-            ov.SmartKaitun.AutoEndgameMastery = s["Mastery"]
-        end
-        if typeof(s["KeepRace"]) == "string" then
-            ov.RacesV3 = ov.RacesV3 or {}
-            ov.RacesV3.FinalKeepRace = s["KeepRace"]
-        end
-        if typeof(s["PvpV3Mode"]) == "string" then
-            ov.RacesV3 = ov.RacesV3 or {}
-            ov.RacesV3.PvpV3Mode = s["PvpV3Mode"]
-        end
-        if typeof(s["AltUsername"]) == "string" then
-            ov.SocialPairing = ov.SocialPairing or {}
-            ov.SocialPairing.AltUsername = s["AltUsername"]
+        if typeof(s["AutoMirageV4"]) == "boolean" then
+        setOv("MirageAndV4Story", "AutoMirrorFractal", s["AutoMirageV4"])
+        setOv("MirageAndV4Story", "AutoPullLever", s["AutoMirageV4"])
+    end
+    if typeof(s["RelayBaseUrl"]) == "string" and s["RelayBaseUrl"] ~= "" then
+            setOv("TargetedServerHop", "RelayBaseUrl", s["RelayBaseUrl"])
         end
     end
 
@@ -585,6 +598,38 @@ local function extractSettingFarmOverrides(targetEnv)
         if typeof(gi["SoulGuita"]) == "boolean" then ov.ItemGoals.SkullGuitar = gi["SoulGuita"] end
         if typeof(gi["SoulGuitaHop"]) == "boolean" then ov.ItemGoals.SkullGuitarHop = gi["SoulGuitaHop"] end
         if typeof(gi["SwanFruitHop"]) == "boolean" then ov.ItemGoals.SwanFruitHop = gi["SwanFruitHop"] end
+        if typeof(gi["DracoItems"]) == "boolean" then ov.ItemGoals.DojoBeltsAndDracoItems = gi["DracoItems"] end
+        if typeof(gi["TTK"]) == "boolean" then
+            ov.TTKManager = ov.TTKManager or {}
+            ov.TTKManager.AutoBuyLegendarySwords = gi["TTK"]
+            ov.TTKManager.ReserveBeliForTTK = gi["TTK"]
+            ov.TTKManager.AutoMastery300AndCraft = gi["TTK"]
+        end
+        if typeof(gi["AdvancedCombat"]) == "boolean" then
+            ov.FightingStyles = ov.FightingStyles or {}
+            ov.FightingStyles.AutoAdvancedCombat = gi["AdvancedCombat"]
+        end
+        if typeof(gi["AutoHakiAndBerries"]) == "boolean" then
+            ov.HakiSystem = ov.HakiSystem or {}
+            ov.HakiSystem.AutoCraftHakiWithBerries = gi["AutoHakiAndBerries"]
+            ov.HakiSystem.AutoBuyHakiColors = gi["AutoHakiAndBerries"]
+            ov.HakiSystem.AutoInstinctV2 = gi["AutoHakiAndBerries"]
+            ov.HakiSystem.AutoRainbowHaki = gi["AutoHakiAndBerries"]
+        end
+    end
+
+    if typeof(sf["Webhook"]) == "table" then
+        ov.Webhook = ov.Webhook or {}
+        if typeof(sf["Webhook"]["Enabled"]) == "boolean" then ov.Webhook.Enabled = sf["Webhook"]["Enabled"] end
+        if typeof(sf["Webhook"]["Url"]) == "string" then ov.Webhook.Url = sf["Webhook"]["Url"] end
+        if typeof(sf["Webhook"]["NotifyMilestones"]) == "boolean" then ov.Webhook.NotifyMilestones = sf["Webhook"]["NotifyMilestones"] end
+    end
+
+    if typeof(sf["UI"]) == "table" then
+        ov.UI = ov.UI or {}
+        if typeof(sf["UI"]["ToggleKey"]) == "string" and sf["UI"]["ToggleKey"] ~= "" then ov.UI.ToggleKey = sf["UI"]["ToggleKey"] end
+        if typeof(sf["UI"]["ShowFloatingSparkle"]) == "boolean" then ov.UI.ShowFloatingSparkle = sf["UI"]["ShowFloatingSparkle"] end
+        if typeof(sf["UI"]["AutoSaveJSON"]) == "boolean" then ov.UI.AutoSaveJSON = sf["UI"]["AutoSaveJSON"] end
     end
 
     return ov
@@ -828,6 +873,7 @@ local State = {
     Race = "Human",
     Fruit = "",
     ActiveTask = "Initializing...",
+    ActiveItemTask = "Scanning milestones...",
     ActiveTaskDetail = "",
     DoubleExpSeconds = 0,
     BoneRollsLeft = 10,
@@ -1312,23 +1358,29 @@ function TargetedHop.ClassifyEventName(name)
     return string.upper(name)
 end
 
-local function doHttpGet(url)
+local function doHttpRequest(req)
     if State.ExpansionHooks and typeof(State.ExpansionHooks.HttpRequestOverride) == "function" then
-        return State.ExpansionHooks.HttpRequestOverride({ Url = url, Method = "GET" })
+        return State.ExpansionHooks.HttpRequestOverride(req)
     end
     if Caps.request then
-        local ok, resp = pcall(Caps.request, { Url = url, Method = "GET" })
+        local ok, resp = pcall(Caps.request, req)
         if ok and typeof(resp) == "table" then
             return resp
         end
     end
-    local okHs, body = pcall(function()
-        return HttpService:GetAsync(url)
-    end)
-    if okHs then
-        return { StatusCode = 200, Body = body }
+    if (req.Method or "GET") == "GET" then
+        local okHs, body = pcall(function()
+            return HttpService:GetAsync(req.Url)
+        end)
+        if okHs then
+            return { StatusCode = 200, Body = body }
+        end
     end
     return nil
+end
+
+local function doHttpGet(url)
+    return doHttpRequest({ Url = url, Method = "GET" })
 end
 
 function TargetedHop.PruneVisited()
@@ -2018,6 +2070,7 @@ function HakiManager.RunHakiTick()
                 if string.lower(colorSelling) == string.lower(targetColor) and not State.Haki.Colors[targetColor] then
                     InvokeCommF("ColorsDealer", "2")
                     State.Haki.Colors[targetColor] = true
+                    State.ActiveItemTask = "Bought Aura Color: " .. targetColor
                     pushLog("Bought Haki Color: " .. targetColor)
                     break
                 end
@@ -2032,6 +2085,7 @@ function HakiManager.RunHakiTick()
                 local okCraft, craftRes = InvokeCommF("BaristaCousin", "Craft", targetColor)
                 if okCraft and craftRes == true then
                     State.Haki.Colors[targetColor] = true
+                    State.ActiveItemTask = "Crafted Aura Color: " .. targetColor
                     pushLog("Crafted Haki Color via Berries: " .. targetColor)
                     break
                 end
@@ -2070,6 +2124,7 @@ function TTKManager.RunTick()
                 local okBuy = InvokeCommF("LegendarySwordDealer", "2")
                 if okBuy then
                     markInventoryItem(canon, 0, 1, "Sword")
+                    State.ActiveItemTask = "TTK Sword Bought: " .. canon
                     pushLog("Bought TTK Sword: " .. canon)
                     return true, "Bought:" .. canon
                 end
@@ -2081,6 +2136,7 @@ function TTKManager.RunTick()
         local okCraft, crafted = InvokeCommF("MysteriousMan", "Buy")
         if okCraft and crafted then
             markInventoryItem("True Triple Katana", 0, 1, "Sword")
+            State.ActiveItemTask = "Crafted True Triple Katana"
             pushLog("Crafted True Triple Katana!")
             return true, "Crafted_TTK"
         end
@@ -2301,6 +2357,7 @@ function WorldEvents.CheckAutoSummonRipIndra()
         InvokeCommF("ActivateHakiPad", "Snow White")
         InvokeCommF("ActivateHakiPad", "Winter Sky")
         InvokeCommF("SummonRipIndra")
+        State.ActiveItemTask = "Summoned rip_indra True Form"
         pushLog("Activated 3 Haki Pads & placed God's Chalice for rip_indra!")
         return true
     end
@@ -2315,6 +2372,7 @@ function WorldEvents.RunMirageAndV4Story()
         -- Hunt Dough King when ready
         if TargetedHop.VerifyTargetLive("DOUGH_KING") then
             State.ActiveTask = "Defeating Dough King for Mirror Fractal"
+            State.ActiveItemTask = "Dough King -> Mirror Fractal"
             return true, "DoughKingLive"
         end
     end
@@ -2322,6 +2380,7 @@ function WorldEvents.RunMirageAndV4Story()
     if TargetedHop.VerifyTargetLive("MIRAGE_ISLAND") then
         SetCriticalTask("MirageBlueGear", true)
         State.ActiveTask = "Mirage Island V4 (Stock + Moon + Blue Gear)"
+        State.ActiveItemTask = "Mirage Moon -> Blue Gear / Lever"
 
         if Cfg.MirageAndV4Story.AutoSnipeMirageStock then
             local okStock, stock = InvokeCommF("GetFruits", "Mirage")
@@ -2356,6 +2415,7 @@ function WorldEvents.RunMirageAndV4Story()
             local okLever = InvokeCommF("TempleOfTime", "PullLever")
             if okLever then
                 State.Flags["TempleLeverPulled"] = true
+                State.ActiveItemTask = "Temple of Time Lever Pulled (V4)"
                 savePersistentState()
                 pushLog("Pulled Temple of Time Lever (Race V4 Ready)!")
             end
@@ -2379,6 +2439,7 @@ function WorldEvents.RunBlacksmithAndScrolls()
             local okUp, upRes = InvokeCommF("Blacksmith", "Upgrade", wName)
             if okUp and upRes then
                 State.Flags["Upgraded_" .. wName] = true
+                State.ActiveItemTask = "Blacksmith Upgraded: " .. wName
                 savePersistentState()
                 upgraded = true
                 pushLog("Blacksmith upgraded: " .. wName)
@@ -2413,6 +2474,7 @@ function WorldEvents.RunAutoFishing()
     end
     if HasItem("Fishing Rod") then
         State.ActiveTask = "Auto Fishing (Fishing Trophy)"
+        State.ActiveItemTask = "Auto Fishing -> Fishing Trophy"
         InvokeCommF("Fishing", "Cast")
         local okFish, fishRes = InvokeCommF("Fishing", "Reel")
         if okFish and typeof(fishRes) == "table" and fishRes.Trophy then
@@ -2478,6 +2540,129 @@ function WorldEvents.RunDungeonsU29()
 
     SetCriticalTask("DungeonRun", false)
     return false, "Idle"
+end
+
+function WorldEvents.SendWebhook(title, description, colorOpt)
+    if not Cfg.Webhook.Enabled or typeof(Cfg.Webhook.Url) ~= "string" then
+        return false
+    end
+    local url = Cfg.Webhook.Url:match("^%s*(.-)%s*$") or ""
+    if not string.match(url, "^https?://") then
+        return false
+    end
+    local okJson, body = pcall(function()
+        return HttpService:JSONEncode({
+            username = "Gemini Kaitun U30",
+            embeds = { {
+                title = tostring(title or "Gemini Kaitun"),
+                description = tostring(description or ""),
+                color = tonumber(colorOpt) or 4359668,
+                footer = { text = string.format("%s | Lv.%d | Sea %d", tostring(LocalPlayer.Name), tonumber(State.Level) or 1, tonumber(State.CurrentSea) or 1) },
+            } },
+        })
+    end)
+    if not okJson or typeof(body) ~= "string" then
+        return false
+    end
+    local resp = doHttpRequest({
+        Url = url,
+        Method = "POST",
+        Headers = { ["Content-Type"] = "application/json" },
+        Body = body,
+    })
+    return resp ~= nil
+end
+
+function WorldEvents.HandleKickOrError(errMsg)
+    if State.Unloaded or not Cfg.Performance.AutoRejoinOnKick then
+        return false
+    end
+    if typeof(errMsg) ~= "string" or errMsg == "" then
+        return false
+    end
+    local now = os.clock()
+    if State._lastRejoinAt and (now - State._lastRejoinAt) < 3 then
+        return false
+    end
+    State._lastRejoinAt = now
+    pushLog("Disconnect/Kick detected (" .. tostring(errMsg) .. ") -> auto rejoining...")
+
+    if Cfg.TargetedServerHop.AutoQueueOnTeleport and Caps.queue_on_teleport and Cfg.TargetedServerHop.LoaderReExecScript ~= "" then
+        pcall(Caps.queue_on_teleport, Cfg.TargetedServerHop.LoaderReExecScript)
+    end
+    local ovFn = State.ExpansionHooks and State.ExpansionHooks.RejoinOverride
+    if typeof(ovFn) == "function" then
+        local ok = pcall(ovFn, game.PlaceId, LocalPlayer)
+        return ok
+    end
+    local ok = pcall(function()
+        TeleportService:Teleport(game.PlaceId, LocalPlayer)
+    end)
+    return ok
+end
+
+function WorldEvents.RunItemGoalsTick()
+    if State.Unloaded or IsCriticalTaskActive() then
+        return false, "InactiveOrLocked"
+    end
+    local goalDefs = {
+        {
+            Enabled = Cfg.ItemGoals.Saber == true,
+            MinLv = 200, Sea = 1, Item = "Saber",
+            Remote = { "ProExpert", "Saber" },
+            Task = "Saber Puzzle (Sea 1)",
+            Category = "Sword",
+        },
+        {
+            Enabled = Cfg.ItemGoals.FarmPole == true,
+            MinLv = 500, Sea = 1, Item = "Pole (1st Form)",
+            Remote = { "PoleQuest", "Enel" },
+            Task = "Farming Thunder God (Pole 1st Form)",
+            Category = "Sword",
+        },
+        {
+            Enabled = Cfg.ItemGoals.CDK == true,
+            MinLv = 2200, Sea = 3, Item = "Cursed Dual Katana",
+            Remote = { "CDKQuest", "Progress" },
+            Task = "Cursed Dual Katana Trials (Yama / Tushita)",
+            Category = "Sword",
+        },
+    }
+    for _, g in ipairs(goalDefs) do
+        if g.Enabled and State.Level >= g.MinLv and State.CurrentSea == g.Sea and not HasItem(g.Item) then
+            State.ActiveItemTask = g.Task
+            local ok = InvokeCommF(g.Remote[1], g.Remote[2])
+            if ok and HasItem(g.Item) == false then
+                SyncInventoryAndStats()
+            end
+            if ok and HasItem(g.Item) then
+                pushLog("Unlocked item goal: " .. g.Item)
+                if Cfg.Webhook.NotifyMilestones then
+                    WorldEvents.SendWebhook("Item Unlocked", g.Item)
+                end
+                return true, g.Item
+            end
+        end
+    end
+
+    if Cfg.ItemGoals.SwanFruitHop and State.Level >= 1000 and State.CurrentSea == 2 and not State.Flags["DonSwanUnlocked"] then
+        local okSwan, resSwan = InvokeCommF("SwanFruitHop", "Check")
+        if okSwan and resSwan == true then
+            State.Flags["DonSwanUnlocked"] = true
+            savePersistentState()
+        end
+    end
+
+    if Cfg.ItemGoals.SkullGuitar and State.Level >= 2300 and State.CurrentSea == 3 and not HasItem("Skull Guitar") then
+        State.ActiveItemTask = "Skull Guitar Puzzle (Full Moon)"
+        if Cfg.ItemGoals.SkullGuitarHop and Cfg.TargetedServerHop.Enabled and CanResetOrHop()
+            and not TargetedHop.VerifyTargetLive("FULL_MOON")
+            and not rawget(env, "__GEMINI_KAITUN_TEST_MODE") then
+            TargetedHop.HopForTarget("FULL_MOON", 7449423635)
+        end
+    end
+
+    return false, "NoGoalExecuted"
 end
 
 -- ============================================================================
@@ -2594,14 +2779,17 @@ function Scheduler.StepOnce()
     if WorldEvents.CheckFactoryAndPirateRaid() then return end
 
     -- Priority 2: 2x EXP Boosters (17 Codes + Bone Toggle)
-    ExpManager.RedeemCodesTick()
+    if Cfg.SmartKaitun.AutoRedeem2xExpCodes then
+        ExpManager.RedeemCodesTick()
+    end
     if Cfg.ExpBoosters.AutoBone2xExp and State.CurrentSea == 3 and State.Level < 2800 and State.DoubleExpSeconds <= 0 then
         ExpManager.ProcessBone2xExp()
     end
 
-    -- Priority 3: Mirage V4, Dungeons U29, Haki, TTK, Fruits
+    -- Priority 3: Mirage V4, Dungeons U29, Item Goals, Haki, TTK, Fruits
     WorldEvents.RunMirageAndV4Story()
     WorldEvents.RunDungeonsU29()
+    WorldEvents.RunItemGoalsTick()
     HakiManager.RunHakiTick()
     TTKManager.RunTick()
     FruitManager.CheckAndManageFruits()
@@ -2644,6 +2832,23 @@ function Scheduler.StepOnce()
 
         local bracket = Scheduler.SelectLevelBracket(State.Level, State.CurrentSea)
         State.ActiveTask = string.format("Leveling Lv %d/%d -> %s", State.Level, Cfg.Master.TargetMaxLevel, bracket.Mob)
+        if not IsCriticalTaskActive() then
+            if State.Level >= 2800 then
+                State.ActiveItemTask = string.format("U30 Secrets %d/40 | Endgame Goals", State.U30SecretsFound)
+            elseif Cfg.ItemGoals.CDK and not HasItem("Cursed Dual Katana") and State.Level >= 2200 then
+                State.ActiveItemTask = "Next: Cursed Dual Katana / Tushita"
+            elseif Cfg.ItemGoals.SkullGuitar and not HasItem("Skull Guitar") and State.Level >= 2300 then
+                State.ActiveItemTask = "Next: Skull Guitar (Full Moon)"
+            elseif Cfg.TTKManager.AutoBuyLegendarySwords and not HasItem("True Triple Katana") and State.CurrentSea >= 2 then
+                State.ActiveItemTask = "Tracking TTK Swords (Oroshi/Saishi/Shizu)"
+            elseif Cfg.ItemGoals.Saber and not HasItem("Saber") and State.Level >= 200 then
+                State.ActiveItemTask = "Tracking Saber Puzzle (Sea 1)"
+            elseif Cfg.ItemGoals.FarmPole and not HasItem("Pole (1st Form)") and State.Level >= 500 then
+                State.ActiveItemTask = "Tracking Pole (1st Form)"
+            else
+                State.ActiveItemTask = "Parallel Mastery + World Collect"
+            end
+        end
         InvokeCommF("StartQuest", bracket.Quest, 1)
 
         -- Parallel Mastery Overlap: equip unmastered TTK/Melee while attacking
@@ -2682,33 +2887,82 @@ function Scheduler.StepOnce()
 end
 
 -- ============================================================================
--- 10. GEMINI NEBULA NATIVE SCREENGUI (100% RESPONSIVE PC & MOBILE)
+-- 10. GEMINI GLASSMORPHISM UI (1:1 3-PART LAYOUT + DRAWER + ZERO FAKE DATA)
 -- ============================================================================
 local UI = {
     ScreenGui = nil,
     MainFrame = nil,
+    TopBanner = nil,
     FloatingBtn = nil,
     UIScale = nil,
+    OrbScale = nil,
+    BannerScale = nil,
     WhiteScreenOverlay = nil,
+    DrawerOpen = false,
     ActiveTab = "OVERVIEW",
+    DrawerTab = "VAULT",
     Visible = true,
     RefreshHooks = {},
+    Refs = {},
+    AnimatedGradients = {},
+    Overrides = {},
 }
 
 local COLORS = {
-    BgDeep = Color3.fromHex("#0B0E17"),
-    CardGlass = Color3.fromHex("#131829"),
-    CardElevated = Color3.fromHex("#1A2238"),
-    TextPrimary = Color3.fromHex("#F1F5FF"),
-    TextMuted = Color3.fromHex("#94A3B8"),
-    GeminiBlue = Color3.fromHex("#4285F4"),
-    GeminiPurple = Color3.fromHex("#9B72CB"),
-    GeminiPink = Color3.fromHex("#D96570"),
-    GeminiCyan = Color3.fromHex("#4CC9F0"),
-    Success = Color3.fromHex("#22C55E"),
-    Warning = Color3.fromHex("#F59E0B"),
-    Danger = Color3.fromHex("#EF4444"),
+    BgDeep = Color3.fromRGB(11, 14, 23),        -- #0B0E17
+    BgPanel = Color3.fromRGB(13, 18, 31),       -- #0D121F
+    CardGlass = Color3.fromRGB(20, 27, 45),     -- #141B2D
+    CardElevated = Color3.fromRGB(27, 36, 58),  -- #1B243A
+    Divider = Color3.fromRGB(44, 56, 84),       -- #2C3854
+    TextPrimary = Color3.fromRGB(241, 245, 249),-- #F1F5F9
+    TextMuted = Color3.fromRGB(148, 163, 184),  -- #94A3B8
+    GeminiBlue = Color3.fromRGB(66, 133, 244),  -- #4285F4
+    GeminiPurple = Color3.fromRGB(155, 114, 203),-- #9B72CB
+    GeminiPink = Color3.fromRGB(217, 101, 112), -- #D96570
+    GeminiCyan = Color3.fromRGB(76, 201, 240),  -- #4CC9F0
+    Success = Color3.fromRGB(34, 197, 94),      -- #22C55E
+    StatusRed = Color3.fromRGB(248, 113, 113),  -- #F87171
+    ToggleOff = Color3.fromRGB(51, 65, 85),     -- #334155
+    Warning = Color3.fromRGB(245, 158, 11),
+    Danger = Color3.fromRGB(239, 68, 68),
 }
+
+local GEMINI_GRADIENT_SEQ = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, COLORS.GeminiBlue),
+    ColorSequenceKeypoint.new(0.35, COLORS.GeminiPurple),
+    ColorSequenceKeypoint.new(0.70, COLORS.GeminiPink),
+    ColorSequenceKeypoint.new(1.00, COLORS.GeminiCyan),
+})
+
+local CHECKLIST_COLUMNS = {
+    { "Godhuman", "Skull Guitar", "True Triple Katana" },
+    { "Cursed Dual Katana", "Mirror Fractal", "Advanced Combat" },
+    { "Valkyrie Helm", "Pull Lever", "Draco Items" },
+}
+
+local function formatCommas(num)
+    local n = math.floor(tonumber(num) or 0)
+    local s = tostring(math.abs(n))
+    local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    if formatted:sub(1, 1) == "," then
+        formatted = formatted:sub(2)
+    end
+    return (n < 0 and "-" or "") .. formatted
+end
+
+local function formatExpTimer(seconds)
+    local sec = math.max(0, math.floor(tonumber(seconds) or 0))
+    if sec <= 0 then
+        return "Off"
+    end
+    local h = math.floor(sec / 3600)
+    local m = math.floor((sec % 3600) / 60)
+    local s = sec % 60
+    if h > 0 then
+        return string.format("%d:%02d:%02d", h, m, s)
+    end
+    return string.format("%02d:%02d", m, s)
+end
 
 local function getSafeGuiParent()
     if Caps.gethui then
@@ -2731,30 +2985,30 @@ local function makeCorner(parent, radius)
     return c
 end
 
-local function makeGeminiStroke(parent, thickness)
+local function makeGeminiStroke(parent, thickness, animated)
     local stroke = Instance.new("UIStroke")
     stroke.Thickness = thickness or 1.4
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
     stroke.Color = Color3.new(1, 1, 1)
     local grad = Instance.new("UIGradient")
-    grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.0, COLORS.GeminiBlue),
-        ColorSequenceKeypoint.new(0.35, COLORS.GeminiPurple),
-        ColorSequenceKeypoint.new(0.7, COLORS.GeminiPink),
-        ColorSequenceKeypoint.new(1.0, COLORS.GeminiCyan),
-    })
+    grad.Color = GEMINI_GRADIENT_SEQ
+    grad.Rotation = 25
     grad.Parent = stroke
     stroke.Parent = parent
+    if animated then
+        table.insert(UI.AnimatedGradients, grad)
+    end
     return stroke, grad
 end
 
-local function makeLabel(parent, text, size, color, font, alignX, singleLine)
+local function makeLabel(parent, text, size, color, font, alignX, singleLine, richText)
     local lbl = Instance.new("TextLabel")
     lbl.BackgroundTransparency = 1
     lbl.Text = text or ""
     lbl.TextColor3 = color or COLORS.TextPrimary
     lbl.Font = font or Enum.Font.GothamMedium
     lbl.TextSize = size or 13
+    lbl.RichText = richText == true
     lbl.TextXAlignment = alignX or Enum.TextXAlignment.Left
     lbl.TextYAlignment = Enum.TextYAlignment.Center
     lbl.TextWrapped = not singleLine
@@ -2767,41 +3021,189 @@ local function makeLabel(parent, text, size, color, font, alignX, singleLine)
     return lbl
 end
 
-local function makeButton(parent, text, bg, textColor)
-    local btn = Instance.new("TextButton")
-    btn.BackgroundColor3 = bg or COLORS.CardElevated
-    btn.BorderSizePixel = 0
-    btn.AutoButtonColor = true
-    btn.Text = text or ""
-    btn.TextColor3 = textColor or COLORS.TextPrimary
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 13
-    btn.TextWrapped = false
-    btn.TextScaled = true
-    local constraint = Instance.new("UITextSizeConstraint")
-    constraint.MinTextSize = 8
-    constraint.MaxTextSize = 13
-    constraint.Parent = btn
-    makeCorner(btn, 8)
-    btn.Parent = parent
-    return btn
+-- Creates a sleek visual pill Frame with a transparent TextButton hitbox tracked for >=44x44 scaled tap area.
+local function makeTouchPill(parent, text, bg, textColor, baseW, baseH, cornerRadius, touchRegistry)
+    local pill = Instance.new("Frame")
+    pill.BackgroundColor3 = bg or COLORS.CardElevated
+    pill.BorderSizePixel = 0
+    pill.Size = baseW and UDim2.fromOffset(baseW, baseH) or UDim2.new(1, 0, 0, baseH)
+    pill.Parent = parent
+    makeCorner(pill, cornerRadius or 8)
+
+    local lbl = makeLabel(pill, text or "", 13, textColor or COLORS.TextPrimary, Enum.Font.GothamBold, Enum.TextXAlignment.Center, true, false)
+    lbl.Size = UDim2.new(1, -10, 1, 0)
+    lbl.Position = UDim2.fromOffset(5, 0)
+
+    local hit = Instance.new("TextButton")
+    hit.BackgroundTransparency = 1
+    hit.BorderSizePixel = 0
+    hit.Text = ""
+    hit.AutoButtonColor = false
+    hit.AnchorPoint = Vector2.new(0.5, 0.5)
+    hit.Position = UDim2.fromScale(0.5, 0.5)
+    hit.Size = baseW and UDim2.fromOffset(math.max(baseW, 46), math.max(baseH, 46)) or UDim2.new(1, 0, 0, math.max(baseH, 46))
+    hit.ZIndex = 16
+    hit.Parent = pill
+
+    if touchRegistry then
+        table.insert(touchRegistry, { Btn = hit, W = baseW, H = math.max(baseH, 46) })
+    end
+    return hit, pill, lbl
 end
 
-local function makeDraggable(dragHandle, moveTarget, getViewportFn)
+-- Vector 4-pointed Gemini sparkle star (zero Unicode glyph tofu risk)
+local function createGeminiSparkle(parent, sizePx, anchor, pos)
+    local holder = Instance.new("Frame")
+    holder.Name = "GeminiSparkle"
+    holder.Size = UDim2.fromOffset(sizePx, sizePx)
+    holder.AnchorPoint = anchor or Vector2.new(0.5, 0.5)
+    holder.Position = pos or UDim2.fromScale(0.5, 0.5)
+    holder.BackgroundTransparency = 1
+    holder.Parent = parent
+
+    local arms = {
+        { Size = UDim2.fromScale(0.24, 0.92), Rot = 0 },
+        { Size = UDim2.fromScale(0.92, 0.24), Rot = 0 },
+        { Size = UDim2.fromScale(0.46, 0.46), Rot = 45 },
+    }
+    for _, spec in ipairs(arms) do
+        local p = Instance.new("Frame")
+        p.Size = spec.Size
+        p.AnchorPoint = Vector2.new(0.5, 0.5)
+        p.Position = UDim2.fromScale(0.5, 0.5)
+        p.Rotation = spec.Rot
+        p.BorderSizePixel = 0
+        p.BackgroundColor3 = Color3.new(1, 1, 1)
+        p.Parent = holder
+        makeCorner(p, math.max(3, math.floor(sizePx * 0.22)))
+        local g = Instance.new("UIGradient")
+        g.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, COLORS.GeminiCyan),
+            ColorSequenceKeypoint.new(0.5, COLORS.GeminiBlue),
+            ColorSequenceKeypoint.new(1.0, COLORS.GeminiPurple),
+        })
+        g.Rotation = 45
+        g.Parent = p
+    end
+    return holder
+end
+
+-- Vector mini-icons matching the mockup pills cleanly across all fonts
+local function createPillVectorIcon(parent, kind)
+    local box = Instance.new("Frame")
+    box.Name = "IconBox"
+    box.Size = UDim2.fromOffset(24, 24)
+    box.Position = UDim2.fromOffset(8, 7)
+    box.BackgroundTransparency = 1
+    box.Parent = parent
+
+    if kind == "secrets" then
+        createGeminiSparkle(box, 18)
+    elseif kind == "sword" then
+        for _, rot in ipairs({ 45, -45 }) do
+            local blade = Instance.new("Frame")
+            blade.Size = UDim2.fromOffset(3, 18)
+            blade.AnchorPoint = Vector2.new(0.5, 0.5)
+            blade.Position = UDim2.fromScale(0.5, 0.5)
+            blade.Rotation = rot
+            blade.BorderSizePixel = 0
+            blade.BackgroundColor3 = COLORS.GeminiPurple
+            blade.Parent = box
+            makeCorner(blade, 2)
+        end
+    elseif kind == "vault" then
+        local chest = Instance.new("Frame")
+        chest.Size = UDim2.fromOffset(18, 14)
+        chest.AnchorPoint = Vector2.new(0.5, 0.5)
+        chest.Position = UDim2.fromScale(0.5, 0.52)
+        chest.BackgroundColor3 = COLORS.GeminiBlue
+        chest.BorderSizePixel = 0
+        chest.Parent = box
+        makeCorner(chest, 3)
+        local clasp = Instance.new("Frame")
+        clasp.Size = UDim2.fromOffset(6, 5)
+        clasp.AnchorPoint = Vector2.new(0.5, 0.5)
+        clasp.Position = UDim2.fromScale(0.5, 0.45)
+        clasp.BackgroundColor3 = COLORS.GeminiCyan
+        clasp.BorderSizePixel = 0
+        clasp.Parent = chest
+        makeCorner(clasp, 1)
+    elseif kind == "bone" then
+        local stem = Instance.new("Frame")
+        stem.Size = UDim2.fromOffset(16, 4)
+        stem.AnchorPoint = Vector2.new(0.5, 0.5)
+        stem.Position = UDim2.fromScale(0.5, 0.5)
+        stem.Rotation = -25
+        stem.BackgroundColor3 = COLORS.TextPrimary
+        stem.BorderSizePixel = 0
+        stem.Parent = box
+        makeCorner(stem, 2)
+        for _, pos in ipairs({
+            UDim2.new(0, -1, 0, -2), UDim2.new(0, -1, 1, -2),
+            UDim2.new(1, -3, 0, -2), UDim2.new(1, -3, 1, -2),
+        }) do
+            local knob = Instance.new("Frame")
+            knob.Size = UDim2.fromOffset(5, 5)
+            knob.Position = pos
+            knob.BackgroundColor3 = COLORS.TextPrimary
+            knob.BorderSizePixel = 0
+            knob.Parent = stem
+            makeCorner(knob, 3)
+        end
+    elseif kind == "clock" then
+        local ring = Instance.new("Frame")
+        ring.Size = UDim2.fromOffset(14, 14)
+        ring.AnchorPoint = Vector2.new(0.5, 0.5)
+        ring.Position = UDim2.fromScale(0.5, 0.5)
+        ring.BackgroundTransparency = 1
+        ring.Parent = box
+        makeCorner(ring, 7)
+        local st = Instance.new("UIStroke")
+        st.Thickness = 1.5
+        st.Color = COLORS.TextMuted
+        st.Parent = ring
+        local hand1 = Instance.new("Frame")
+        hand1.Size = UDim2.fromOffset(1.5, 5)
+        hand1.AnchorPoint = Vector2.new(0.5, 1)
+        hand1.Position = UDim2.fromScale(0.5, 0.52)
+        hand1.BackgroundColor3 = COLORS.GeminiCyan
+        hand1.BorderSizePixel = 0
+        hand1.Parent = ring
+        local hand2 = Instance.new("Frame")
+        hand2.Size = UDim2.fromOffset(4, 1.5)
+        hand2.AnchorPoint = Vector2.new(0, 0.5)
+        hand2.Position = UDim2.fromScale(0.5, 0.52)
+        hand2.BackgroundColor3 = COLORS.TextMuted
+        hand2.BorderSizePixel = 0
+        hand2.Parent = ring
+    end
+    return box
+end
+
+local function makeDraggable(dragHandle, moveTarget, getViewportFn, onTapCallback)
     local dragging = false
+    local moved = false
     local dragStart, startOffsetX, startOffsetY
     trackConn(dragHandle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        local t = input.UserInputType
+        if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
             dragging = true
-            dragStart = input.Position
+            moved = false
+            dragStart = Vector2.new(input.Position.X, input.Position.Y)
             local vp = getViewportFn()
             startOffsetX = moveTarget.Position.X.Scale * vp.X + moveTarget.Position.X.Offset
             startOffsetY = moveTarget.Position.Y.Scale * vp.Y + moveTarget.Position.Y.Offset
         end
     end))
     trackConn(UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
+        if not dragging then return end
+        local t = input.UserInputType
+        if t == Enum.UserInputType.MouseMovement or t == Enum.UserInputType.Touch then
+            local posNow = Vector2.new(input.Position.X, input.Position.Y)
+            if (posNow - dragStart).Magnitude > 5 then
+                moved = true
+            end
+            local delta = posNow - dragStart
             local vp = getViewportFn()
             local ap = moveTarget.AnchorPoint
             local w, h = moveTarget.AbsoluteSize.X, moveTarget.AbsoluteSize.Y
@@ -2809,16 +3211,86 @@ local function makeDraggable(dragHandle, moveTarget, getViewportFn)
             local maxX = math.max(minX, vp.X - math.ceil(w * (1 - ap.X)) - 4)
             local minY = math.ceil(h * ap.Y) + 4
             local maxY = math.max(minY, vp.Y - math.ceil(h * (1 - ap.Y)) - 4)
-            local nx = math.clamp(startOffsetX + delta.X, minX, maxX)
-            local ny = math.clamp(startOffsetY + delta.Y, minY, maxY)
-            moveTarget.Position = UDim2.fromOffset(nx, ny)
+            moveTarget.Position = UDim2.fromOffset(
+                math.clamp(startOffsetX + delta.X, minX, maxX),
+                math.clamp(startOffsetY + delta.Y, minY, maxY)
+            )
         end
     end))
     trackConn(UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        local t = input.UserInputType
+        if dragging and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then
             dragging = false
+            if not moved and onTapCallback then
+                onTapCallback()
+            end
         end
     end))
+end
+
+local function computeVaultCounts()
+    local owned, total = 0, 0
+    local seen = {}
+    for _, catName in ipairs({ "Swords", "Guns", "Accessories", "Trinkets" }) do
+        for _, itemName in ipairs(CATALOG[catName] or {}) do
+            if not seen[itemName] and not EXCLUDED_ITEMS[itemName] then
+                seen[itemName] = true
+                total = total + 1
+                if HasItem(itemName) then
+                    owned = owned + 1
+                end
+            end
+        end
+    end
+    return owned, total
+end
+
+local function computeMeleeCount()
+    local owned = 0
+    for _, style in ipairs(FIGHTING_STYLES_12) do
+        if HasItem(style.Name) then
+            owned = owned + 1
+        end
+    end
+    return owned, #FIGHTING_STYLES_12
+end
+
+local function computeRaceDisplay()
+    local racesDone = 0
+    for _, r in ipairs(RACES_6) do
+        if State.RacesV3Done[r] then
+            racesDone = racesDone + 1
+        end
+    end
+    local tier = 1
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    local tierVal = dataFolder and dataFolder:FindFirstChild("RaceTier")
+    if tierVal and tierVal:IsA("ValueBase") and tonumber(tierVal.Value) then
+        tier = math.clamp(tonumber(tierVal.Value), 1, 4)
+    elseif LocalPlayer:GetAttribute("RaceTier") then
+        tier = math.clamp(tonumber(LocalPlayer:GetAttribute("RaceTier")) or 1, 1, 4)
+    elseif State.Flags["TempleLeverPulled"] and State.RacesV3Done[State.Race] then
+        tier = 4
+    elseif State.RacesV3Done[State.Race] then
+        tier = 3
+    elseif State.Flags["RaceV2_" .. tostring(State.Race)] then
+        tier = 2
+    end
+    return string.format("Race: %s V%d (%d/%d)", tostring(State.Race), tier, racesDone, #RACES_6)
+end
+
+local function computeChecklistMap()
+    return {
+        ["Godhuman"] = HasItem("Godhuman"),
+        ["Cursed Dual Katana"] = HasItem("Cursed Dual Katana"),
+        ["Valkyrie Helm"] = HasItem("Valkyrie Helm"),
+        ["Skull Guitar"] = HasItem("Skull Guitar"),
+        ["Mirror Fractal"] = HasItem("Mirror Fractal"),
+        ["Pull Lever"] = State.Flags["TempleLeverPulled"] == true,
+        ["True Triple Katana"] = HasItem("True Triple Katana"),
+        ["Advanced Combat"] = HasItem("Advanced Combat"),
+        ["Draco Items"] = HasItem("Dragonheart") or HasItem("Dragonstorm") or (State.DojoBeltsCount >= 8),
+    }
 end
 
 local function applyPerformanceSettings()
@@ -2843,9 +3315,28 @@ local function applyPerformanceSettings()
     end
 end
 
+local Unload
+
 function UI.Build()
     local parent = getSafeGuiParent()
     if not parent then return end
+
+    State.Unloaded = false
+    env.GeminiKaitun_Unload = Unload
+    env.GeminiKaitunUI_Unload = Unload
+    env.GeminiKaitunUI = {
+        Update = UI.Update,
+        Toggle = UI.Toggle,
+        SetDrawer = UI.SetDrawer,
+    }
+
+    for _, oldName in ipairs({ "GeminiKaitunUI", "GeminiKaitun_ScreenGui" }) do
+        local ex = parent:FindFirstChild(oldName)
+        if ex then ex:Destroy() end
+    end
+
+    table.clear(UI.AnimatedGradients)
+    UI.Refs = {}
 
     local sg = Instance.new("ScreenGui")
     sg.Name = "GeminiKaitunUI"
@@ -2858,7 +3349,6 @@ function UI.Build()
     UI.ScreenGui = sg
     table.insert(CreatedInstances, sg)
 
-    -- White-screen / Low-GFX render overlay below main UI
     local overlay = Instance.new("Frame")
     overlay.Name = "WhiteScreenOverlay"
     overlay.Size = UDim2.fromScale(1, 1)
@@ -2869,16 +3359,104 @@ function UI.Build()
     overlay.Parent = sg
     UI.WhiteScreenOverlay = overlay
 
+    -- ------------------------------------------------------------------------
+    -- PART 1: TOP-LEFT FLOATING GEMINI SPARKLE TOGGLE ORB
+    -- ------------------------------------------------------------------------
+    local orb = Instance.new("TextButton")
+    orb.Name = "FloatingGeminiOrb"
+    orb.Size = UDim2.fromOffset(58, 58)
+    orb.Position = UDim2.fromOffset(22, 18)
+    orb.BackgroundColor3 = COLORS.BgDeep
+    orb.BackgroundTransparency = 0.08
+    orb.Text = ""
+    orb.AutoButtonColor = false
+    orb.ZIndex = 20
+    orb.Visible = Cfg.UI.ShowFloatingSparkle
+    orb.Parent = sg
+    makeCorner(orb, 29)
+    makeGeminiStroke(orb, 2.2, true)
+    UI.FloatingBtn = orb
+
+    local orbScale = Instance.new("UIScale")
+    orbScale.Scale = 1
+    orbScale.Parent = orb
+    UI.OrbScale = orbScale
+
+    local orbInner = Instance.new("Frame")
+    orbInner.Size = UDim2.fromOffset(44, 44)
+    orbInner.AnchorPoint = Vector2.new(0.5, 0.5)
+    orbInner.Position = UDim2.fromScale(0.5, 0.5)
+    orbInner.BackgroundColor3 = COLORS.CardGlass
+    orbInner.BackgroundTransparency = 0.25
+    orbInner.BorderSizePixel = 0
+    orbInner.Parent = orb
+    makeCorner(orbInner, 22)
+
+    local orbSparkle = createGeminiSparkle(orbInner, 26)
+    UI.Refs.OrbSparkle = orbSparkle
+
+    -- ------------------------------------------------------------------------
+    -- PART 2: TOP-CENTER STATUS TELEMETRY BANNER
+    -- ------------------------------------------------------------------------
+    local topBanner = Instance.new("Frame")
+    topBanner.Name = "TopTelemetryBanner"
+    topBanner.Size = UDim2.fromOffset(520, 76)
+    topBanner.AnchorPoint = Vector2.new(0.5, 0)
+    topBanner.Position = UDim2.new(0.5, 0, 0, 14)
+    topBanner.BackgroundColor3 = COLORS.BgDeep
+    topBanner.BackgroundTransparency = 0.14
+    topBanner.BorderSizePixel = 0
+    topBanner.ZIndex = 12
+    topBanner.Parent = sg
+    makeCorner(topBanner, 12)
+    makeGeminiStroke(topBanner, 1.5, true)
+    UI.TopBanner = topBanner
+
+    local bannerScale = Instance.new("UIScale")
+    bannerScale.Scale = 1
+    bannerScale.Parent = topBanner
+    UI.BannerScale = bannerScale
+
+    local bannerHeader = Instance.new("Frame")
+    bannerHeader.Size = UDim2.fromOffset(230, 22)
+    bannerHeader.AnchorPoint = Vector2.new(0.5, 0)
+    bannerHeader.Position = UDim2.new(0.5, 0, 0, 6)
+    bannerHeader.BackgroundTransparency = 1
+    bannerHeader.Parent = topBanner
+
+    createGeminiSparkle(bannerHeader, 14, Vector2.new(0, 0.5), UDim2.new(0, 12, 0.5, 0))
+    local bannerTitle = makeLabel(bannerHeader, "GEMINI KAITUN U30", 14, COLORS.GeminiCyan, Enum.Font.GothamBold, Enum.TextXAlignment.Left, true, false)
+    bannerTitle.Position = UDim2.fromOffset(32, 0)
+    bannerTitle.Size = UDim2.new(1, -32, 1, 0)
+
+    local farmLine = makeLabel(topBanner, "Status Farm : Initializing...", 12, COLORS.TextPrimary, Enum.Font.GothamMedium, Enum.TextXAlignment.Center, true, true)
+    farmLine.Name = "FarmLine"
+    farmLine.Position = UDim2.fromOffset(12, 29)
+    farmLine.Size = UDim2.new(1, -24, 0, 20)
+    UI.Refs.FarmLine = farmLine
+
+    local itemLine = makeLabel(topBanner, "Status Item : Scanning... [SSE: IDLE]", 12, COLORS.TextPrimary, Enum.Font.GothamMedium, Enum.TextXAlignment.Center, true, true)
+    itemLine.Name = "ItemLine"
+    itemLine.Position = UDim2.fromOffset(12, 50)
+    itemLine.Size = UDim2.new(1, -24, 0, 20)
+    UI.Refs.ItemLine = itemLine
+
+    -- ------------------------------------------------------------------------
+    -- PART 3: CENTERED MAIN GLASS DASHBOARD ("Gemini Stats Checker" + Drawer)
+    -- ------------------------------------------------------------------------
     local main = Instance.new("Frame")
-    main.Name = "MainWindow"
-    main.BackgroundColor3 = COLORS.BgDeep
-    main.BackgroundTransparency = 0.05
+    main.Name = "GeminiStatsChecker"
+    main.Size = UDim2.fromOffset(640, 404)
+    main.AnchorPoint = Vector2.new(0.5, 0.5)
+    main.Position = UDim2.fromScale(0.5, 0.55)
+    main.BackgroundColor3 = COLORS.BgPanel
+    main.BackgroundTransparency = 0.09
     main.BorderSizePixel = 0
     main.ClipsDescendants = true
     main.ZIndex = 10
     main.Parent = sg
-    makeCorner(main, 14)
-    local _, mainGrad = makeGeminiStroke(main, 1.8)
+    makeCorner(main, 16)
+    makeGeminiStroke(main, 1.8, true)
     UI.MainFrame = main
 
     local uiScale = Instance.new("UIScale")
@@ -2886,45 +3464,325 @@ function UI.Build()
     uiScale.Parent = main
     UI.UIScale = uiScale
 
-    -- Header Bar (46px tall -> toggle button >= 44x44)
-    local header = Instance.new("Frame")
-    header.Name = "Header"
-    header.Size = UDim2.new(1, 0, 0, 48)
-    header.BackgroundColor3 = COLORS.CardGlass
-    header.BorderSizePixel = 0
-    header.Parent = main
-    makeCorner(header, 14)
+    local bgGrad = Instance.new("UIGradient")
+    bgGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(22, 32, 58)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(13, 18, 31)),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(28, 20, 44)),
+    })
+    bgGrad.Rotation = 135
+    bgGrad.Parent = main
 
-    local sparkleLbl = makeLabel(header, "❖", 22, COLORS.GeminiCyan, Enum.Font.GothamBold, Enum.TextXAlignment.Center, true)
-    sparkleLbl.Name = "SparkleIcon"
-    sparkleLbl.Position = UDim2.fromOffset(8, 2)
-    sparkleLbl.Size = UDim2.fromOffset(40, 44)
+    local touchHitboxes = {}
+    local function applyTouchTargetSizes(scaleVal)
+        local s = math.max(scaleVal or (UI.UIScale and UI.UIScale.Scale) or 1, 0.45)
+        local minLogical = math.ceil(46 / s)
+        for i = #touchHitboxes, 1, -1 do
+            local entry = touchHitboxes[i]
+            if not entry.Btn or not entry.Btn.Parent then
+                table.remove(touchHitboxes, i)
+            elseif entry.W then
+                entry.Btn.Size = UDim2.fromOffset(math.max(entry.W, minLogical), math.max(entry.H, minLogical))
+            else
+                entry.Btn.Size = UDim2.new(1, 0, 0, math.max(entry.H, minLogical))
+            end
+        end
+    end
 
-    local titleLbl = makeLabel(header, "Gemini Kaitun U30+", 15, COLORS.TextPrimary, Enum.Font.GothamBold, Enum.TextXAlignment.Left, true)
-    titleLbl.Name = "Title"
-    titleLbl.Position = UDim2.fromOffset(50, 4)
-    titleLbl.Size = UDim2.new(1, -110, 0, 22)
+    local headerBar = Instance.new("Frame")
+    headerBar.Name = "HeaderBar"
+    headerBar.Size = UDim2.new(1, 0, 0, 50)
+    headerBar.BackgroundTransparency = 1
+    headerBar.Parent = main
 
-    local telemetryLbl = makeLabel(header, "Lv 1 | S1 | 0B | 0F", 11, COLORS.TextMuted, Enum.Font.Gotham, Enum.TextXAlignment.Left, true)
-    telemetryLbl.Name = "Telemetry"
-    telemetryLbl.Position = UDim2.fromOffset(50, 25)
-    telemetryLbl.Size = UDim2.new(1, -110, 0, 20)
+    local titleHolder = Instance.new("Frame")
+    titleHolder.Size = UDim2.fromOffset(230, 28)
+    titleHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+    titleHolder.Position = UDim2.fromScale(0.5, 0.5)
+    titleHolder.BackgroundTransparency = 1
+    titleHolder.Parent = headerBar
 
-    local minBtn = makeButton(header, "—", COLORS.CardElevated, COLORS.TextPrimary)
-    minBtn.Name = "MinimizeBtn"
-    minBtn.AnchorPoint = Vector2.new(1, 0.5)
-    minBtn.Position = UDim2.new(1, -2, 0.5, 0)
-    minBtn.Size = UDim2.fromOffset(46, 46)
-    minBtn.MouseButton1Click:Connect(function()
-        UI.Visible = not UI.Visible
-        main.Visible = UI.Visible
-    end)
+    createGeminiSparkle(titleHolder, 18, Vector2.new(0, 0.5), UDim2.new(0, 6, 0.5, 0))
+    local mainTitle = makeLabel(titleHolder, "Gemini Stats Checker", 16, COLORS.TextPrimary, Enum.Font.GothamBold, Enum.TextXAlignment.Left, true, false)
+    mainTitle.Position = UDim2.fromOffset(30, 0)
+    mainTitle.Size = UDim2.new(1, -30, 1, 0)
 
-    -- Tab Bar (48px tall; horizontal ScrollingFrame guarantees 0 off-screen overflow in Portrait)
+    local drawerBtn, drawerPill, drawerBtnLbl = makeTouchPill(headerBar, "Vault", COLORS.CardGlass, COLORS.TextPrimary, 82, 32, 8, touchHitboxes)
+    drawerBtn.Name = "DrawerToggleBtn"
+    drawerPill.AnchorPoint = Vector2.new(1, 0.5)
+    drawerPill.Position = UDim2.new(1, -14, 0.5, 0)
+    makeGeminiStroke(drawerPill, 1.0, false)
+    UI.Refs.DrawerBtn = drawerBtn
+
+    local topDivider = Instance.new("Frame")
+    topDivider.Size = UDim2.new(1, -44, 0, 1.5)
+    topDivider.Position = UDim2.fromOffset(22, 50)
+    topDivider.BorderSizePixel = 0
+    topDivider.BackgroundColor3 = Color3.new(1, 1, 1)
+    topDivider.Parent = main
+    local divGrad = Instance.new("UIGradient")
+    divGrad.Color = GEMINI_GRADIENT_SEQ
+    divGrad.Parent = topDivider
+
+    -- ------------------------------------------------------------------------
+    -- DEFAULT VIEW: 1:1 GEMINI STATS CHECKER (Account Stats | Account Items | Grid)
+    -- ------------------------------------------------------------------------
+    local checkerView = Instance.new("Frame")
+    checkerView.Name = "CheckerView"
+    checkerView.Size = UDim2.new(1, 0, 1, -52)
+    checkerView.Position = UDim2.fromOffset(0, 52)
+    checkerView.BackgroundTransparency = 1
+    checkerView.Visible = not UI.DrawerOpen
+    checkerView.Parent = main
+    UI.Refs.CheckerView = checkerView
+
+    local upperArea = Instance.new("Frame")
+    upperArea.Name = "UpperColumns"
+    upperArea.Size = UDim2.new(1, -44, 0, 206)
+    upperArea.Position = UDim2.fromOffset(22, 6)
+    upperArea.BackgroundTransparency = 1
+    upperArea.Parent = checkerView
+
+    -- LEFT COLUMN: Account Stats
+    local leftCol = Instance.new("Frame")
+    leftCol.Name = "AccountStatsCol"
+    leftCol.Size = UDim2.new(0.47, 0, 1, 0)
+    leftCol.BackgroundTransparency = 1
+    leftCol.Parent = upperArea
+
+    local leftHeader = makeLabel(leftCol, "Account Stats", 14, COLORS.TextPrimary, Enum.Font.GothamBold, Enum.TextXAlignment.Left, true, false)
+    leftHeader.Size = UDim2.new(1, 0, 0, 22)
+
+    local lvRow = Instance.new("Frame")
+    lvRow.Size = UDim2.new(1, 0, 0, 20)
+    lvRow.Position = UDim2.fromOffset(0, 26)
+    lvRow.BackgroundTransparency = 1
+    lvRow.Parent = leftCol
+
+    local lvLabel = makeLabel(lvRow, "Level: 1 / 3000", 13, COLORS.TextPrimary, Enum.Font.RobotoMono, Enum.TextXAlignment.Left, true, false)
+    lvLabel.Size = UDim2.new(0.72, 0, 1, 0)
+    UI.Refs.LevelLabel = lvLabel
+
+    local pctLabel = makeLabel(lvRow, "0.0%", 12, COLORS.TextMuted, Enum.Font.RobotoMono, Enum.TextXAlignment.Right, true, false)
+    pctLabel.Size = UDim2.new(0.28, 0, 1, 0)
+    pctLabel.Position = UDim2.fromScale(0.72, 0)
+    UI.Refs.PctLabel = pctLabel
+
+    local barTrack = Instance.new("Frame")
+    barTrack.Size = UDim2.new(1, 0, 0, 8)
+    barTrack.Position = UDim2.fromOffset(0, 49)
+    barTrack.BackgroundColor3 = COLORS.CardGlass
+    barTrack.BorderSizePixel = 0
+    barTrack.Parent = leftCol
+    makeCorner(barTrack, 4)
+
+    local barFill = Instance.new("Frame")
+    barFill.Size = UDim2.fromScale(0, 1)
+    barFill.BackgroundColor3 = Color3.new(1, 1, 1)
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barTrack
+    makeCorner(barFill, 4)
+    UI.Refs.LevelBarFill = barFill
+    local barGrad = Instance.new("UIGradient")
+    barGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, COLORS.GeminiBlue),
+        ColorSequenceKeypoint.new(1.0, COLORS.GeminiPurple),
+    })
+    barGrad.Parent = barFill
+
+    local function makeStatLine(yPos)
+        local lbl = makeLabel(leftCol, "", 13, COLORS.TextPrimary, Enum.Font.RobotoMono, Enum.TextXAlignment.Left, true, true)
+        lbl.Size = UDim2.new(1, 0, 0, 21)
+        lbl.Position = UDim2.fromOffset(0, yPos)
+        return lbl
+    end
+
+    UI.Refs.ThirdSeaLabel = makeStatLine(66)
+    UI.Refs.RaceLabel = makeStatLine(91)
+    UI.Refs.BeliLabel = makeStatLine(116)
+    UI.Refs.FragmentsLabel = makeStatLine(141)
+
+    local expRow = Instance.new("Frame")
+    expRow.Size = UDim2.new(1, 0, 0, 22)
+    expRow.Position = UDim2.fromOffset(0, 166)
+    expRow.BackgroundTransparency = 1
+    expRow.Parent = leftCol
+    local expLbl = makeLabel(expRow, "2x EXP: Off", 13, COLORS.TextPrimary, Enum.Font.RobotoMono, Enum.TextXAlignment.Left, true, false)
+    expLbl.Size = UDim2.new(0, 118, 1, 0)
+    UI.Refs.ExpTimerLabel = expLbl
+    local clockBadge = createPillVectorIcon(expRow, "clock")
+    clockBadge.Position = UDim2.fromOffset(118, -1)
+
+    local vLine = Instance.new("Frame")
+    vLine.Size = UDim2.new(0, 1, 1, -8)
+    vLine.Position = UDim2.new(0.495, 0, 0, 4)
+    vLine.BackgroundColor3 = COLORS.Divider
+    vLine.BackgroundTransparency = 0.45
+    vLine.BorderSizePixel = 0
+    vLine.Parent = upperArea
+
+    -- RIGHT COLUMN: Account Items (4 Glass Pills)
+    local rightCol = Instance.new("Frame")
+    rightCol.Name = "AccountItemsCol"
+    rightCol.Size = UDim2.new(0.475, 0, 1, 0)
+    rightCol.Position = UDim2.fromScale(0.525, 0)
+    rightCol.BackgroundTransparency = 1
+    rightCol.Parent = upperArea
+
+    local rightHeader = makeLabel(rightCol, "Account Items", 14, COLORS.TextPrimary, Enum.Font.GothamBold, Enum.TextXAlignment.Left, true, false)
+    rightHeader.Size = UDim2.new(1, 0, 0, 22)
+
+    local function makeItemPill(yPos, iconKind)
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, 0, 0, 38)
+        card.Position = UDim2.fromOffset(0, yPos)
+        card.BackgroundColor3 = COLORS.CardGlass
+        card.BackgroundTransparency = 0.15
+        card.BorderSizePixel = 0
+        card.Parent = rightCol
+        makeCorner(card, 8)
+        local st = Instance.new("UIStroke")
+        st.Thickness = 1
+        st.Color = COLORS.Divider
+        st.Transparency = 0.35
+        st.Parent = card
+        createPillVectorIcon(card, iconKind)
+        local txt = makeLabel(card, "", 13, COLORS.TextPrimary, Enum.Font.GothamMedium, Enum.TextXAlignment.Left, true, false)
+        txt.Size = UDim2.new(1, -46, 1, 0)
+        txt.Position = UDim2.fromOffset(38, 0)
+        return card, txt
+    end
+
+    _, UI.Refs.StylesPillLabel = makeItemPill(28, "sword")
+    _, UI.Refs.SecretsPillLabel = makeItemPill(72, "secrets")
+    _, UI.Refs.VaultPillLabel = makeItemPill(116, "vault")
+
+    local boneCard, boneLbl = makeItemPill(160, "bone")
+    boneLbl.Text = "Bone 2x EXP"
+    boneLbl.Size = UDim2.new(1, -94, 1, 0)
+
+    local switchTrack = Instance.new("Frame")
+    switchTrack.Name = "BoneSwitchTrack"
+    switchTrack.Size = UDim2.fromOffset(44, 22)
+    switchTrack.AnchorPoint = Vector2.new(1, 0.5)
+    switchTrack.Position = UDim2.new(1, -10, 0.5, 0)
+    switchTrack.BorderSizePixel = 0
+    switchTrack.Parent = boneCard
+    makeCorner(switchTrack, 11)
+
+    local switchKnob = Instance.new("Frame")
+    switchKnob.Size = UDim2.fromOffset(16, 16)
+    switchKnob.AnchorPoint = Vector2.new(0, 0.5)
+    switchKnob.Position = UDim2.new(0, 25, 0.5, 0)
+    switchKnob.BackgroundColor3 = Color3.new(1, 1, 1)
+    switchKnob.BorderSizePixel = 0
+    switchKnob.Parent = switchTrack
+    makeCorner(switchKnob, 8)
+
+    -- Scaled hit target over the 44x22 visual toggle guarantees >=44x44 screen pixels across UIScales
+    local switchBtn = Instance.new("TextButton")
+    switchBtn.Name = "BoneToggleSwitch"
+    switchBtn.Size = UDim2.fromOffset(54, 46)
+    switchBtn.AnchorPoint = Vector2.new(1, 0.5)
+    switchBtn.Position = UDim2.new(1, -6, 0.5, 0)
+    switchBtn.BackgroundTransparency = 1
+    switchBtn.Text = ""
+    switchBtn.AutoButtonColor = false
+    switchBtn.ZIndex = 15
+    switchBtn.Parent = boneCard
+    table.insert(touchHitboxes, { Btn = switchBtn, W = 54, H = 46 })
+    UI.Refs.BoneSwitchBtn = switchBtn
+
+    local function refreshBoneSwitch(instant)
+        local isOn = Cfg.ExpBoosters.AutoBone2xExp == true
+        local col = isOn and COLORS.Success or COLORS.ToggleOff
+        local pos = isOn and UDim2.new(0, 25, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+        if instant then
+            switchTrack.BackgroundColor3 = col
+            switchKnob.Position = pos
+        else
+            TweenService:Create(switchTrack, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { BackgroundColor3 = col }):Play()
+            TweenService:Create(switchKnob, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Position = pos }):Play()
+        end
+    end
+    refreshBoneSwitch(true)
+    UI.Refs.RefreshBoneSwitch = refreshBoneSwitch
+
+    trackConn(switchBtn.MouseButton1Click:Connect(function()
+        Cfg.ExpBoosters.AutoBone2xExp = not Cfg.ExpBoosters.AutoBone2xExp
+        local sf = rawget(env, "SettingFarm") or rawget(_G, "SettingFarm")
+        if typeof(sf) == "table" and typeof(sf["Settings"]) == "table" then
+            sf["Settings"]["AutoBone2xExp"] = Cfg.ExpBoosters.AutoBone2xExp
+        end
+        if Cfg.UI.AutoSaveJSON and not rawget(env, "__GEMINI_KAITUN_TEST_MODE") then
+            safeWriteJSON(CONFIG_PATH, Cfg)
+        end
+        refreshBoneSwitch(false)
+    end))
+
+    -- Lower 3-Column Status-Dot Checklist Grid
+    local midDivider = Instance.new("Frame")
+    midDivider.Size = UDim2.new(1, -44, 0, 1)
+    midDivider.Position = UDim2.fromOffset(22, 222)
+    midDivider.BackgroundColor3 = COLORS.Divider
+    midDivider.BackgroundTransparency = 0.35
+    midDivider.BorderSizePixel = 0
+    midDivider.Parent = checkerView
+
+    local gridArea = Instance.new("Frame")
+    gridArea.Name = "ChecklistGrid"
+    gridArea.Size = UDim2.new(1, -44, 0, 108)
+    gridArea.Position = UDim2.fromOffset(22, 234)
+    gridArea.BackgroundTransparency = 1
+    gridArea.Parent = checkerView
+
+    UI.Refs.ChecklistDots = {}
+    local colOffsets = { 0.0, 0.345, 0.69 }
+    for colIdx, items in ipairs(CHECKLIST_COLUMNS) do
+        for rowIdx, itemName in ipairs(items) do
+            local row = Instance.new("Frame")
+            row.Size = UDim2.new(0.31, 0, 0, 28)
+            row.Position = UDim2.new(colOffsets[colIdx], 0, 0, (rowIdx - 1) * 35)
+            row.BackgroundTransparency = 1
+            row.Parent = gridArea
+
+            local dot = Instance.new("Frame")
+            dot.Size = UDim2.fromOffset(12, 12)
+            dot.AnchorPoint = Vector2.new(0, 0.5)
+            dot.Position = UDim2.new(0, 2, 0.5, 0)
+            dot.BackgroundColor3 = COLORS.StatusRed
+            dot.BorderSizePixel = 0
+            dot.Parent = row
+            makeCorner(dot, 6)
+            local dotGlow = Instance.new("UIStroke")
+            dotGlow.Thickness = 1.5
+            dotGlow.Color = COLORS.StatusRed
+            dotGlow.Transparency = 0.5
+            dotGlow.Parent = dot
+
+            local itemLbl = makeLabel(row, itemName, 13, COLORS.TextPrimary, Enum.Font.GothamMedium, Enum.TextXAlignment.Left, true, false)
+            itemLbl.Size = UDim2.new(1, -22, 1, 0)
+            itemLbl.Position = UDim2.fromOffset(22, 0)
+
+            UI.Refs.ChecklistDots[itemName] = { Dot = dot, Glow = dotGlow }
+        end
+    end
+
+    -- ------------------------------------------------------------------------
+    -- EXPANDABLE DRAWER VIEW: Vault, Quests/Pairing & Hop, Settings, Logs
+    -- ------------------------------------------------------------------------
+    local drawerView = Instance.new("Frame")
+    drawerView.Name = "DrawerView"
+    drawerView.Size = UDim2.new(1, -24, 1, -56)
+    drawerView.Position = UDim2.fromOffset(12, 54)
+    drawerView.BackgroundTransparency = 1
+    drawerView.Visible = UI.DrawerOpen
+    drawerView.Parent = main
+    UI.Refs.DrawerView = drawerView
+
     local tabBar = Instance.new("ScrollingFrame")
-    tabBar.Name = "TabBar"
-    tabBar.Position = UDim2.fromOffset(8, 52)
-    tabBar.Size = UDim2.new(1, -16, 0, 48)
+    tabBar.Name = "DrawerTabBar"
+    tabBar.Size = UDim2.new(1, 0, 0, 52)
     tabBar.BackgroundColor3 = COLORS.CardGlass
     tabBar.BackgroundTransparency = 0.25
     tabBar.BorderSizePixel = 0
@@ -2932,88 +3790,73 @@ function UI.Build()
     tabBar.ScrollingDirection = Enum.ScrollingDirection.X
     tabBar.AutomaticCanvasSize = Enum.AutomaticSize.X
     tabBar.CanvasSize = UDim2.fromOffset(0, 0)
-    tabBar.Parent = main
+    tabBar.Parent = drawerView
     makeCorner(tabBar, 10)
-
     local tabLayout = Instance.new("UIListLayout")
     tabLayout.FillDirection = Enum.FillDirection.Horizontal
     tabLayout.Padding = UDim.new(0, 6)
     tabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
     tabLayout.Parent = tabBar
-
     local tabPad = Instance.new("UIPadding")
     tabPad.PaddingLeft = UDim.new(0, 6)
     tabPad.PaddingRight = UDim.new(0, 6)
     tabPad.Parent = tabBar
 
-    local tabDefs = {
-        { Id = "OVERVIEW", Label = "Overview" },
-        { Id = "PROGRESSION", Label = "Progress" },
-        { Id = "ITEMS VAULT", Label = "Vault" },
-        { Id = "QUESTS & EVENTS", Label = "Quests" },
-        { Id = "SETTINGS", Label = "Settings" },
-    }
-    local tabButtons = {}
+    local drawerContent = Instance.new("ScrollingFrame")
+    drawerContent.Name = "DrawerContent"
+    drawerContent.Position = UDim2.fromOffset(0, 58)
+    drawerContent.Size = UDim2.new(1, 0, 1, -62)
+    drawerContent.BackgroundTransparency = 1
+    drawerContent.BorderSizePixel = 0
+    drawerContent.ScrollBarThickness = 4
+    drawerContent.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    drawerContent.CanvasSize = UDim2.fromOffset(0, 0)
+    drawerContent.Parent = drawerView
+    local dLayout = Instance.new("UIListLayout")
+    dLayout.Padding = UDim.new(0, 8)
+    dLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    dLayout.Parent = drawerContent
 
-    -- Content Scrolling Area
-    local content = Instance.new("ScrollingFrame")
-    content.Name = "Content"
-    content.Position = UDim2.fromOffset(8, 106)
-    content.Size = UDim2.new(1, -16, 1, -114)
-    content.BackgroundTransparency = 1
-    content.BorderSizePixel = 0
-    content.ScrollBarThickness = 4
-    content.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    content.CanvasSize = UDim2.fromOffset(0, 0)
-    content.Parent = main
+    local vaultFilter = "Swords"
+    local vaultSearch = ""
+    local drawerButtons = {}
 
-    local contentLayout = Instance.new("UIListLayout")
-    contentLayout.Padding = UDim.new(0, 8)
-    contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    contentLayout.Parent = content
-
-    local function clearContent()
-        for _, child in ipairs(content:GetChildren()) do
+    local function clearDrawer()
+        for _, child in ipairs(drawerContent:GetChildren()) do
             if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
                 child:Destroy()
             end
         end
     end
 
-    local vaultFilter = "Swords"
-    local vaultSearch = ""
-
-    local function makeCard(titleText, bodyText, order)
+    local function makeDrawerCard(titleText, bodyText, order)
         local card = Instance.new("Frame")
-        card.Name = "Card_" .. tostring(order or 1)
         card.LayoutOrder = order or 1
         card.Size = UDim2.new(1, -6, 0, 74)
         card.BackgroundColor3 = COLORS.CardGlass
         card.BorderSizePixel = 0
-        card.Parent = content
+        card.Parent = drawerContent
         makeCorner(card, 10)
-        makeGeminiStroke(card, 1)
-
-        local t = makeLabel(card, titleText, 13, COLORS.GeminiCyan, Enum.Font.GothamBold, Enum.TextXAlignment.Left, true)
+        makeGeminiStroke(card, 1, false)
+        local t = makeLabel(card, titleText, 13, COLORS.GeminiCyan, Enum.Font.GothamBold, Enum.TextXAlignment.Left, true, false)
         t.Position = UDim2.fromOffset(10, 6)
         t.Size = UDim2.new(1, -20, 0, 22)
-
-        local b = makeLabel(card, bodyText, 12, COLORS.TextPrimary, Enum.Font.Gotham, Enum.TextXAlignment.Left, false)
+        local b = makeLabel(card, bodyText, 12, COLORS.TextPrimary, Enum.Font.Gotham, Enum.TextXAlignment.Left, false, false)
         b.Position = UDim2.fromOffset(10, 28)
         b.Size = UDim2.new(1, -20, 0, 42)
         b.TextYAlignment = Enum.TextYAlignment.Top
-        return card, t, b
+        return card
     end
 
-    local function makeInputRow(placeholder, initialText, btnLabel, order, onSubmit)
+    local function makeDrawerInput(placeholder, initialText, btnLabel, order, onSubmit)
         local row = Instance.new("Frame")
         row.LayoutOrder = order or 10
         row.Size = UDim2.new(1, -6, 0, 48)
         row.BackgroundTransparency = 1
-        row.Parent = content
-
+        row.Parent = drawerContent
         local box = Instance.new("TextBox")
-        box.Size = UDim2.new(1, -106, 0, 46)
+        box.Size = UDim2.new(1, -108, 0, 40)
+        box.Position = UDim2.fromOffset(0, 4)
         box.BackgroundColor3 = COLORS.CardGlass
         box.BorderSizePixel = 0
         box.PlaceholderText = placeholder or ""
@@ -3030,117 +3873,59 @@ function UI.Build()
         c.MaxTextSize = 13
         c.Parent = box
         makeCorner(box, 8)
-        makeGeminiStroke(box, 1)
+        makeGeminiStroke(box, 1, false)
         box.Parent = row
-
-        local btn = makeButton(row, btnLabel, COLORS.GeminiBlue, COLORS.TextPrimary)
-        btn.Position = UDim2.new(1, -98, 0, 0)
-        btn.Size = UDim2.fromOffset(98, 46)
-        btn.MouseButton1Click:Connect(function()
-            onSubmit(box.Text)
-        end)
+        local btn, pill = makeTouchPill(row, btnLabel, COLORS.GeminiBlue, COLORS.TextPrimary, 100, 40, 8, touchHitboxes)
+        pill.Position = UDim2.new(1, -100, 0, 4)
+        btn.MouseButton1Click:Connect(function() onSubmit(box.Text) end)
         return box, btn
     end
 
-    local function makeActionRow(btnText, order, callback)
+    local function makeDrawerAction(btnText, order, callback)
         local row = Instance.new("Frame")
         row.LayoutOrder = order or 10
         row.Size = UDim2.new(1, -6, 0, 48)
         row.BackgroundTransparency = 1
-        row.Parent = content
-        local btn = makeButton(row, btnText, COLORS.CardElevated, COLORS.TextPrimary)
-        btn.Size = UDim2.new(1, 0, 0, 46)
-        makeGeminiStroke(btn, 1)
+        row.Parent = drawerContent
+        local btn, pill = makeTouchPill(row, btnText, COLORS.CardElevated, COLORS.TextPrimary, nil, 40, 8, touchHitboxes)
+        pill.Position = UDim2.fromOffset(0, 4)
+        makeGeminiStroke(pill, 1, false)
         btn.MouseButton1Click:Connect(callback)
         return btn
     end
 
-    local function renderTab()
-        clearContent()
-        local racesDone = 0
-        for _, r in ipairs(RACES_6) do if State.RacesV3Done[r] then racesDone = racesDone + 1 end end
-        local meleesDone = 0
-        for _, m in ipairs(FIGHTING_STYLES_12) do if HasItem(m.Name) then meleesDone = meleesDone + 1 end end
-        local codesUsed = 0
-        for _, c in ipairs(EXP_CODES_17) do if State.CodesRedeemed[c] then codesUsed = codesUsed + 1 end end
+    local function renderDrawer()
+        if not UI.DrawerOpen then return end
+        clearDrawer()
 
-        if UI.ActiveTab == "OVERVIEW" then
-            local locks = {}
-            local crit, critName = IsCriticalTaskActive()
-            if crit then table.insert(locks, "[CRITICAL LOCK: " .. tostring(critName) .. "]") end
-            if State.ProtectedItemHeld then table.insert(locks, "[RARE ITEM GUARD: " .. State.ProtectedItemReason .. "]") end
-            local lockBadge = #locks > 0 and (" " .. table.concat(locks, " ")) or ""
-            makeCard("Live Task" .. lockBadge, State.ActiveTask .. "\nOverall Completion: " .. tostring(Scheduler.ComputeOverallPercent()) .. "%", 1)
-
-            local hopBody = string.format(
-                "Status: %s | Cached: %d | User: %s\n%s",
-                State.RelayStatus.status, State.RelayStatus.cachedCount,
-                State.RelayStatus.user ~= "" and State.RelayStatus.user or "N/A",
-                State.RelayStatus.warning ~= "" and State.RelayStatus.warning or "SSE Relay Ready"
-            )
-            makeCard("BananaHub SSE Hop", hopBody, 2)
-
-            local expBody = string.format(
-                "2x EXP: %ds | Codes: %d/17 | Bones: %d (Rolls %d/10)",
-                State.DoubleExpSeconds, codesUsed, State.Bones, State.BoneRollsLeft
-            )
-            makeCard("2x EXP & Death King", expBody, 3)
-
-            if State.SocialAlert ~= "" then
-                makeCard("Social Pairing Alert", State.SocialAlert, 4)
-            end
-
-            makeActionRow(
-                "Toggle AutoBone 2x EXP: " .. (Cfg.ExpBoosters.AutoBone2xExp and "ON" or "OFF"),
-                5,
-                function()
-                    Cfg.ExpBoosters.AutoBone2xExp = not Cfg.ExpBoosters.AutoBone2xExp
-                    renderTab()
-                end
-            )
-
-        elseif UI.ActiveTab == "PROGRESSION" then
-            makeCard("Sea & U30 Secrets", string.format("Sea %d | Lv %d/%d | U30 Secrets: %d/40 (★★★)", State.CurrentSea, State.Level, Cfg.Master.TargetMaxLevel, State.U30SecretsFound), 1)
-            makeCard("Races V3 & Melees", string.format("Races V3: %d/6 (Draco: Excluded) | Melees: %d/12 (Sanguine Art: Excluded)", racesDone, meleesDone), 2)
-            makeCard("Haki, TTK & Mirage V4", string.format(
-                "Buso:%s Ken:%s Citizen:%s V2:%s Rainbow:%s\nTTK Swords: Oroshi=%s Saishi=%s Shizu=%s | BlueGear=%s",
-                tostring(State.Haki.Buso), tostring(State.Haki.Ken), tostring(State.Haki.CitizenQuest),
-                tostring(State.Haki.InstinctV2), tostring(State.Haki.RainbowHaki),
-                tostring(HasItem("Oroshi")), tostring(HasItem("Saishi")), tostring(HasItem("Shizu")), tostring(HasItem("Blue Gear"))
-            ), 3)
-            makeCard("Belts, Headbands & Dungeons", string.format(
-                "Dojo Belts: %d/8 | Submerged Headbands: %d/6 | Fishing Trophy: %s",
-                State.DojoBeltsCount, State.SubmergedHeadbandsCount, tostring(HasItem("Fishing Trophy"))
-            ), 4)
-
-        elseif UI.ActiveTab == "ITEMS VAULT" then
+        if UI.DrawerTab == "VAULT" then
             local filterRow = Instance.new("ScrollingFrame")
             filterRow.LayoutOrder = 1
-            filterRow.Size = UDim2.new(1, -6, 0, 48)
+            filterRow.Size = UDim2.new(1, -6, 0, 50)
             filterRow.BackgroundTransparency = 1
             filterRow.BorderSizePixel = 0
             filterRow.ScrollBarThickness = 2
             filterRow.ScrollingDirection = Enum.ScrollingDirection.X
             filterRow.AutomaticCanvasSize = Enum.AutomaticSize.X
             filterRow.CanvasSize = UDim2.fromOffset(0, 0)
-            filterRow.Parent = content
+            filterRow.Parent = drawerContent
             local fl = Instance.new("UIListLayout")
             fl.FillDirection = Enum.FillDirection.Horizontal
             fl.Padding = UDim.new(0, 6)
+            fl.VerticalAlignment = Enum.VerticalAlignment.Center
             fl.Parent = filterRow
 
             for _, cat in ipairs({ "Swords", "Guns", "Accessories", "Trinkets", "Materials" }) do
-                local fbtn = makeButton(filterRow, cat == "Materials" and "Berries/Mat" or cat, vaultFilter == cat and COLORS.GeminiBlue or COLORS.CardElevated, COLORS.TextPrimary)
-                fbtn.Size = UDim2.fromOffset(88, 46)
+                local fbtn = makeTouchPill(filterRow, cat == "Materials" and "Berries/Mat" or cat, vaultFilter == cat and COLORS.GeminiBlue or COLORS.CardElevated, COLORS.TextPrimary, 92, 36, 8, touchHitboxes)
                 fbtn.MouseButton1Click:Connect(function()
                     vaultFilter = cat
-                    renderTab()
+                    renderDrawer()
                 end)
             end
 
-            makeInputRow("Search item...", vaultSearch, "Filter", 2, function(txt)
+            makeDrawerInput("Search item...", vaultSearch, "Filter", 2, function(txt)
                 vaultSearch = txt or ""
-                renderTab()
+                renderDrawer()
             end)
 
             local catList = CATALOG[vaultFilter] or CATALOG.Swords
@@ -3151,108 +3936,117 @@ function UI.Build()
                     if HasItem(itemName) then
                         table.insert(ownedLines, string.format("✓ %s (Mas.%d)", itemName, GetItemMastery(itemName)))
                     else
-                        table.insert(missingLines, "○ " .. itemName)
+                        table.insert(missingLines, "o " .. itemName)
                     end
                 end
             end
-            makeCard(vaultFilter .. " — Owned (" .. #ownedLines .. ")", #ownedLines > 0 and table.concat(ownedLines, ", ") or "None yet", 3)
-            makeCard(vaultFilter .. " — Missing (" .. #missingLines .. ")", #missingLines > 0 and table.concat({ table.unpack(missingLines, 1, math.min(20, #missingLines)) }, ", ") or "All collected!", 4)
+            makeDrawerCard(vaultFilter .. " — Owned (" .. #ownedLines .. ")", #ownedLines > 0 and table.concat(ownedLines, ", ") or "None yet", 3)
+            makeDrawerCard(vaultFilter .. " — Missing (" .. #missingLines .. ")", #missingLines > 0 and table.concat({ table.unpack(missingLines, 1, math.min(20, #missingLines)) }, ", ") or "All collected!", 4)
 
-        elseif UI.ActiveTab == "QUESTS & EVENTS" then
-            makeCard("World & Puzzle Trackers", "Factory / Pirate Raid / Mirage V4 / Dungeons U29 / Blacksmith / Fishing / Saber / TTK / CDK / Skull Guitar", 1)
-            makeInputRow("AltUsername (Social Pairing)...", Cfg.SocialPairing.AltUsername, "Pair / Retry", 2, function(txt)
+        elseif UI.DrawerTab == "QUESTS" then
+            makeDrawerCard("World Events & Social Alert", State.SocialAlert ~= "" and State.SocialAlert or "Factory / Pirate Raid / Mirage V4 / Dungeons U29 / Blacksmith / Fishing / TTK / CDK", 1)
+            makeDrawerInput("AltUsername (Social Pairing)...", Cfg.SocialPairing.AltUsername, "Pair / Retry", 2, function(txt)
                 Cfg.SocialPairing.AltUsername = (txt or ""):match("^%s*(.-)%s*$") or ""
                 State.SocialAlert = ""
                 task.spawn(function()
                     RaceManager.RunRaceV3Tick()
-                    renderTab()
+                    renderDrawer()
                 end)
             end)
-            local hopTargets = {
+            for idx, ht in ipairs({
                 { Label = "Hop: rip_indra (Tushita)", Tag = "RIP_INDRA", Place = 7449423635 },
-                { Label = "Hop: Full Moon (Soul Guitar / V4)", Tag = "FULL_MOON", Place = 7449423635 },
+                { Label = "Hop: Full Moon (Skull Guitar / V4)", Tag = "FULL_MOON", Place = 7449423635 },
                 { Label = "Hop: Mirage Island (Blue Gear)", Tag = "MIRAGE_ISLAND", Place = 7449423635 },
                 { Label = "Hop: Soul Reaper / Darkbeard", Tag = "SOUL_REAPER", Place = 7449423635 },
-            }
-            for idx, ht in ipairs(hopTargets) do
-                makeActionRow(ht.Label, idx + 2, function()
+            }) do
+                makeDrawerAction(ht.Label, idx + 2, function()
                     task.spawn(function() TargetedHop.HopForTarget(ht.Tag, ht.Place) end)
                 end)
             end
 
-        elseif UI.ActiveTab == "SETTINGS" then
-            makeActionRow("Master Bot: " .. (Cfg.Master.Enabled and "ON" or "OFF"), 1, function()
+        elseif UI.DrawerTab == "SETTINGS" then
+            makeDrawerAction("Master Bot: " .. (Cfg.Master.Enabled and "ON" or "OFF"), 1, function()
                 Cfg.Master.Enabled = not Cfg.Master.Enabled
-                renderTab()
+                renderDrawer()
             end)
-            makeActionRow("FPS Boost: " .. (Cfg.Performance.FPSBoost and "ON" or "OFF") .. " | White-Screen: " .. (Cfg.Performance.Disable3DRender and "ON" or "OFF"), 2, function()
+            makeDrawerAction("White-Screen: " .. (Cfg.Performance.Disable3DRender and "ON" or "OFF") .. " | FPS Boost: " .. (Cfg.Performance.FPSBoost and "ON" or "OFF"), 2, function()
                 Cfg.Performance.Disable3DRender = not Cfg.Performance.Disable3DRender
                 applyPerformanceSettings()
-                renderTab()
+                renderDrawer()
             end)
-            makeInputRow("RelayBaseUrl...", Cfg.TargetedServerHop.RelayBaseUrl, "Set Relay", 3, function(txt)
+            makeDrawerInput("RelayBaseUrl...", Cfg.TargetedServerHop.RelayBaseUrl, "Set Relay", 3, function(txt)
                 if txt and txt ~= "" then
                     Cfg.TargetedServerHop.RelayBaseUrl = txt
                 end
                 task.spawn(function()
                     TargetedHop.CheckRelayHealth()
-                    renderTab()
+                    renderDrawer()
                 end)
             end)
-            makeActionRow("Test Relay /health | Clear Visited | Resync", 4, function()
+            makeDrawerAction("Test Relay /health & Resync Inventory", 4, function()
                 TargetedHop.VisitedJobIds = {}
                 SyncInventoryAndStats()
                 task.spawn(function()
                     TargetedHop.CheckRelayHealth()
-                    renderTab()
+                    renderDrawer()
                 end)
             end)
-            makeActionRow("Save JSON Config & State", 5, function()
+            makeDrawerAction("Save JSON Config & State", 5, function()
                 safeWriteJSON(CONFIG_PATH, Cfg)
                 savePersistentState()
                 pushLog("Saved JSON config & state")
-                renderTab()
+                renderDrawer()
             end)
-            makeActionRow("Unload Gemini Kaitun", 6, function()
+            makeDrawerAction("Unload Gemini Kaitun", 6, function()
                 if typeof(env.GeminiKaitun_Unload) == "function" then
                     env.GeminiKaitun_Unload()
                 end
             end)
+
+        elseif UI.DrawerTab == "LOGS" then
+            local logText = #State.UILogs > 0 and table.concat({ table.unpack(State.UILogs, 1, math.min(6, #State.UILogs)) }, "\n") or "No events logged yet."
+            makeDrawerCard("Recent Engine Logs", logText, 1)
+            makeDrawerCard("Relay Status", string.format("Status: %s | Cached: %d | User: %s", State.RelayStatus.status, State.RelayStatus.cachedCount, State.RelayStatus.user ~= "" and State.RelayStatus.user or "N/A"), 2)
+        end
+        applyTouchTargetSizes(uiScale.Scale)
+    end
+
+    for _, def in ipairs({
+        { Id = "VAULT", Label = "Items Vault" },
+        { Id = "QUESTS", Label = "Quests & Hop" },
+        { Id = "SETTINGS", Label = "Settings" },
+        { Id = "LOGS", Label = "Logs" },
+    }) do
+        local tb, tpill = makeTouchPill(tabBar, def.Label, COLORS.CardElevated, COLORS.TextPrimary, 108, 36, 8, touchHitboxes)
+        tb.Name = "DrawerTab_" .. def.Id
+        tb.MouseButton1Click:Connect(function()
+            UI.DrawerTab = def.Id
+            for id, pillObj in pairs(drawerButtons) do
+                pillObj.BackgroundColor3 = (id == UI.DrawerTab) and COLORS.GeminiBlue or COLORS.CardElevated
+            end
+            renderDrawer()
+        end)
+        drawerButtons[def.Id] = tpill
+    end
+    drawerButtons[UI.DrawerTab].BackgroundColor3 = COLORS.GeminiBlue
+
+    local function setDrawerOpen(openFlag)
+        UI.DrawerOpen = openFlag == true
+        checkerView.Visible = not UI.DrawerOpen
+        drawerView.Visible = UI.DrawerOpen
+        drawerBtnLbl.Text = UI.DrawerOpen and "Stats" or "Vault"
+        if UI.DrawerOpen then
+            renderDrawer()
         end
     end
 
-    for _, def in ipairs(tabDefs) do
-        local tb = makeButton(tabBar, def.Label, COLORS.CardElevated, COLORS.TextPrimary)
-        tb.Name = "Tab_" .. def.Id
-        tb.Size = UDim2.fromOffset(94, 46)
-        tb.MouseButton1Click:Connect(function()
-            UI.ActiveTab = def.Id
-            for id, b in pairs(tabButtons) do
-                b.BackgroundColor3 = (id == UI.ActiveTab) and COLORS.GeminiBlue or COLORS.CardElevated
-            end
-            renderTab()
-        end)
-        tabButtons[def.Id] = tb
-    end
-    tabButtons[UI.ActiveTab].BackgroundColor3 = COLORS.GeminiBlue
-
-    -- Floating Sparkle Toggle Button (always >= 48x48 and anchored safely inside ScreenGui)
-    local fab = makeButton(sg, "❖", COLORS.CardGlass, COLORS.GeminiCyan)
-    fab.Name = "FloatingSparkle"
-    fab.AnchorPoint = Vector2.new(0, 1)
-    fab.Position = UDim2.new(0, 14, 1, -14)
-    fab.Size = UDim2.fromOffset(48, 48)
-    fab.ZIndex = 20
-    fab.Visible = Cfg.UI.ShowFloatingSparkle
-    makeCorner(fab, 24)
-    local _, fabGrad = makeGeminiStroke(fab, 1.6)
-    UI.FloatingBtn = fab
-
-    fab.MouseButton1Click:Connect(function()
-        UI.Visible = not UI.Visible
-        main.Visible = UI.Visible
+    drawerBtn.MouseButton1Click:Connect(function()
+        setDrawerOpen(not UI.DrawerOpen)
     end)
 
+    -- ------------------------------------------------------------------------
+    -- RESPONSIVE LAYOUT & DRAG / HOTKEY HANDLERS
+    -- ------------------------------------------------------------------------
     local function getViewport()
         if sg and sg.Parent and sg.AbsoluteSize.X > 10 and sg.AbsoluteSize.Y > 10 then
             return sg.AbsoluteSize
@@ -3262,57 +4056,76 @@ function UI.Build()
         return Vector2.new(rawVp.X, math.max(200, rawVp.Y - 64))
     end
 
-    main.AnchorPoint = Vector2.new(0.5, 0.5)
-    main.Position = UDim2.fromScale(0.5, 0.5)
+    local function toggleDashboard()
+        UI.Visible = not UI.Visible
+        main.Visible = UI.Visible
+        topBanner.Visible = UI.Visible
+    end
 
     local function updateResponsiveLayout()
         if State.Unloaded or not main.Parent then return end
         local vp = getViewport()
-        local isPortrait = vp.X < 540
-        local isShortLandscape = (not isPortrait) and vp.Y < 460
+        local isPortrait = vp.X < 560
+        local isShortLandscape = (not isPortrait) and vp.Y < 480
 
-        local w, h, scale
+        local mainW, mainH, mainScaleVal, bannerScaleVal, orbScaleVal
         if isPortrait then
-            w = math.max(280, math.min(368, vp.X - 16))
-            h = math.max(280, math.min(540, vp.Y - 24))
-            scale = 1
-        elseif isShortLandscape then
-            w = math.max(460, math.min(680, vp.X - 32))
-            h = math.max(230, math.min(312, vp.Y - 20))
-            scale = 1
-        else
-            w = math.min(760, vp.X - 24)
-            h = math.min(470, vp.Y - 24)
+            mainW, mainH = 640, 404
+            mainScaleVal = math.clamp((vp.X - 16) / mainW, 0.48, 0.92)
             if Cfg.UI.UIScaleOverride ~= "Auto" and tonumber(Cfg.UI.UIScaleOverride) then
-                scale = tonumber(Cfg.UI.UIScaleOverride)
-            else
-                scale = (vp.X >= 1200 and vp.Y >= 700) and math.clamp(math.min((vp.X - 40) / w, (vp.Y - 40) / h), 1.0, 1.15) or 1.0
+                mainScaleVal = tonumber(Cfg.UI.UIScaleOverride)
             end
+            bannerScaleVal = math.clamp((vp.X - 16) / 520, 0.50, 0.92)
+            orbScaleVal = math.max(0.80, math.ceil(46) / 58)
+            orb.Position = UDim2.fromOffset(10, 10)
+            topBanner.Position = UDim2.new(0.5, 0, 0, math.ceil(10 + 58 * orbScaleVal + 8))
+            local bannerH = 76 * bannerScaleVal
+            local renderedH = mainH * mainScaleVal
+            local centerY = math.max(topBanner.Position.Y.Offset + bannerH + 10 + renderedH * 0.5, vp.Y * 0.56)
+            centerY = math.min(centerY, vp.Y - renderedH * 0.5 - 8)
+            main.Position = UDim2.fromOffset(math.floor(vp.X * 0.5), math.floor(centerY))
+        elseif isShortLandscape then
+            mainW, mainH = 640, 404
+            mainScaleVal = math.clamp(math.min((vp.X - 32) / mainW, (vp.Y - 96) / mainH), 0.52, 0.92)
+            bannerScaleVal = math.clamp(math.min((vp.X - 180) / 520, mainScaleVal + 0.06), 0.52, 0.92)
+            orbScaleVal = math.max(0.80, math.ceil(46) / 58)
+            orb.Position = UDim2.fromOffset(14, 10)
+            topBanner.Position = UDim2.new(0.5, 0, 0, 8)
+            local bannerBottom = 8 + 76 * bannerScaleVal
+            local renderedH = mainH * mainScaleVal
+            local centerY = math.clamp(bannerBottom + 8 + renderedH * 0.5, renderedH * 0.5 + 4, vp.Y - renderedH * 0.5 - 6)
+            main.Position = UDim2.fromOffset(math.floor(vp.X * 0.5), math.floor(centerY))
+        else
+            mainW, mainH = 640, 404
+            if Cfg.UI.UIScaleOverride ~= "Auto" and tonumber(Cfg.UI.UIScaleOverride) then
+                mainScaleVal = tonumber(Cfg.UI.UIScaleOverride)
+            else
+                mainScaleVal = math.clamp(math.min(vp.X / 1180, vp.Y / 680), 0.96, 1.12)
+            end
+            bannerScaleVal = mainScaleVal
+            orbScaleVal = mainScaleVal
+            orb.Position = UDim2.fromOffset(22, 16)
+            topBanner.Position = UDim2.new(0.5, 0, 0, 14)
+            local bannerBottom = 14 + 76 * bannerScaleVal
+            local renderedH = mainH * mainScaleVal
+            local targetY = math.max(bannerBottom + 14 + renderedH * 0.5, vp.Y * 0.54)
+            targetY = math.min(targetY, vp.Y - renderedH * 0.5 - 8)
+            main.Position = UDim2.fromOffset(math.floor(vp.X * 0.5), math.floor(targetY))
         end
 
-        uiScale.Scale = scale
-        main.Size = UDim2.fromOffset(w, h)
-        local renderedW = w * scale
-        local renderedH = h * scale
-        local cx = math.floor(vp.X * 0.5)
-        local cy = math.floor(vp.Y * 0.5)
-        main.Position = UDim2.fromOffset(
-            math.clamp(cx, math.ceil(renderedW * 0.5) + 4, math.max(math.ceil(renderedW * 0.5) + 4, vp.X - math.ceil(renderedW * 0.5) - 4)),
-            math.clamp(cy, math.ceil(renderedH * 0.5) + 4, math.max(math.ceil(renderedH * 0.5) + 4, vp.Y - math.ceil(renderedH * 0.5) - 4))
-        )
-
-        local fx = math.clamp(14, 6, math.max(6, vp.X - 54))
-        local fy = math.clamp(vp.Y - 14, 54, math.max(54, vp.Y - 6))
-        fab.Position = UDim2.fromOffset(fx, fy)
+        main.Size = UDim2.fromOffset(mainW, mainH)
+        uiScale.Scale = mainScaleVal
+        bannerScale.Scale = bannerScaleVal
+        orbScale.Scale = orbScaleVal
+        applyTouchTargetSizes(mainScaleVal)
     end
 
-    makeDraggable(header, main, getViewport)
-    makeDraggable(fab, fab, getViewport)
+    makeDraggable(orb, orb, getViewport, toggleDashboard)
+    makeDraggable(headerBar, main, getViewport, nil)
     updateResponsiveLayout()
     task.defer(updateResponsiveLayout)
 
     trackConn(sg:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateResponsiveLayout))
-
     if workspace.CurrentCamera then
         trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveLayout))
     end
@@ -3322,72 +4135,200 @@ function UI.Build()
             trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveLayout))
         end
     end))
-
     pcall(function()
         trackConn(UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(updateResponsiveLayout))
     end)
 
-    -- Toggle hotkey (Insert / RightControl)
     trackConn(UserInputService.InputBegan:Connect(function(input, gp)
         if gp then return end
         local keyName = tostring(Cfg.UI.ToggleKey or "Insert")
         if input.KeyCode == Enum.KeyCode.Insert or input.KeyCode == Enum.KeyCode.RightControl or input.KeyCode.Name == keyName then
-            UI.Visible = not UI.Visible
-            main.Visible = UI.Visible
+            toggleDashboard()
         end
     end))
 
-    -- Smooth Gemini gradient rotation & sparkle pulse
     local tAcc = 0
-    trackConn(RunService.Heartbeat:Connect(function(dt)
+    local expSecAcc = 0
+    trackConn(RunService.RenderStepped:Connect(function(dt)
         if State.Unloaded then return end
         tAcc = tAcc + dt
-        mainGrad.Rotation = (tAcc * 32) % 360
-        fabGrad.Rotation = (360 - (tAcc * 45) % 360)
+        local rot = (tAcc * 36) % 360
+        for _, grad in ipairs(UI.AnimatedGradients) do
+            if grad and grad.Parent then
+                grad.Rotation = rot
+            end
+        end
+        if orbSparkle and orbSparkle.Parent then
+            orbSparkle.Rotation = math.sin(tAcc * 2.2) * 8
+        end
+        if State.DoubleExpSeconds > 0 then
+            expSecAcc = expSecAcc + dt
+            if expSecAcc >= 1 then
+                local dec = math.floor(expSecAcc)
+                expSecAcc = expSecAcc - dec
+                State.DoubleExpSeconds = math.max(0, State.DoubleExpSeconds - dec)
+                if UI.Refs.ExpTimerLabel and UI.Refs.ExpTimerLabel.Parent then
+                    UI.Refs.ExpTimerLabel.Text = "2x EXP: " .. formatExpTimer(State.DoubleExpSeconds)
+                end
+            end
+        end
     end))
 
     local lastRenderedKey = ""
     local function getRenderKey()
         local crit, critName = IsCriticalTaskActive()
+        local stylesOwned = computeMeleeCount()
+        local itemsOwned = computeVaultCounts()
         return table.concat({
-            UI.ActiveTab,
-            tostring(State.Level),
-            tostring(State.CurrentSea),
-            tostring(State.ActiveTask),
-            tostring(State.DoubleExpSeconds),
-            tostring(State.Bones),
-            tostring(State.BoneRollsLeft),
-            tostring(State.RelayStatus.status),
-            tostring(State.RelayStatus.cachedCount),
-            tostring(State.ProtectedItemHeld),
-            tostring(crit),
-            tostring(critName),
-            tostring(Cfg.ExpBoosters.AutoBone2xExp),
-            tostring(Cfg.Master.Enabled),
-            tostring(Cfg.Performance.Disable3DRender),
-            tostring(State.U30SecretsFound),
-            tostring(State.SocialAlert),
+            tostring(UI.DrawerOpen), UI.DrawerTab,
+            tostring(State.Level), tostring(State.CurrentSea), tostring(State.Race),
+            tostring(State.Beli), tostring(State.Fragments), tostring(State.DoubleExpSeconds),
+            tostring(State.ActiveTask), tostring(State.ActiveItemTask),
+            tostring(State.RelayStatus.status), tostring(State.RelayStatus.cachedCount),
+            tostring(State.ProtectedItemHeld), tostring(crit), tostring(critName),
+            tostring(Cfg.ExpBoosters.AutoBone2xExp), tostring(Cfg.Master.Enabled),
+            tostring(Cfg.Performance.Disable3DRender), tostring(State.U30SecretsFound),
+            tostring(stylesOwned), tostring(itemsOwned), tostring(State.SocialAlert),
         }, "|")
     end
 
-    UI.RefreshHooks.RefreshTelemetry = function(force)
-        if telemetryLbl and telemetryLbl.Parent then
-            telemetryLbl.Text = string.format(
-                "Lv %d | S%d | %dB | %dF | %s",
-                State.Level, State.CurrentSea, State.Beli, State.Fragments, State.Race
-            )
+    local function refreshTelemetry(force)
+        if State.Unloaded or not sg.Parent then return end
+        local ov = UI.Overrides or {}
+        local r = UI.Refs
+
+        -- Part 2: Banner Live Telemetry (Zero Fake Data)
+        local crit, critName = IsCriticalTaskActive()
+        local farmStr = ov.StatusFarm or State.ActiveTask
+        if crit then
+            farmStr = "[LOCK: " .. tostring(critName) .. "] " .. farmStr
+        elseif State.ProtectedItemHeld then
+            farmStr = "[RARE: " .. tostring(State.ProtectedItemReason) .. "] " .. farmStr
         end
+        if r.FarmLine then
+            r.FarmLine.Text = string.format("Status Farm : <font color='#C4B5FD'>%s</font>", tostring(farmStr))
+        end
+
+        local sseColor, sseText
+        if not Cfg.TargetedServerHop.UseLocalRelay then
+            sseColor, sseText = "#94A3B8", "SSE: OFF"
+        elseif State.RelayStatus.status == "CF_EXPIRED" or State.RelayStatus.status == "SESSION_EXPIRED" or State.RelayStatus.status == "OFFLINE" then
+            sseColor, sseText = "#F59E0B", "SSE: " .. tostring(State.RelayStatus.status) .. " - Tier 2"
+        elseif State.RelayStatus.connected and State.RelayStatus.loggedIn then
+            sseColor, sseText = "#4ADE80", string.format("SSE: %s (%d)", tostring(State.RelayStatus.status), State.RelayStatus.cachedCount)
+        else
+            sseColor, sseText = "#94A3B8", "SSE: " .. tostring(State.RelayStatus.status)
+        end
+        if ov.SseStatus then sseText = tostring(ov.SseStatus) end
+        local itemStr = ov.StatusItem or State.ActiveItemTask
+        if r.ItemLine then
+            r.ItemLine.Text = string.format("Status Item : %s <font color='%s'>[%s]</font>", tostring(itemStr), sseColor, sseText)
+        end
+
+        -- Part 3 Left: Account Stats
+        local maxLv = math.max(1, tonumber(ov.MaxLevel or Cfg.Master.TargetMaxLevel) or 3000)
+        local curLv = math.clamp(tonumber(ov.Level or State.Level) or 1, 1, maxLv)
+        local ratio = math.clamp(curLv / maxLv, 0, 1)
+        if r.LevelLabel then r.LevelLabel.Text = string.format("Level: %d / %d", curLv, maxLv) end
+        if r.PctLabel then r.PctLabel.Text = string.format("%.1f%%", ratio * 100) end
+        if r.LevelBarFill then r.LevelBarFill.Size = UDim2.fromScale(ratio, 1) end
+
+        local isSea3 = (State.CurrentSea == 3)
+        if ov.ThirdSea ~= nil then
+            isSea3 = (ov.ThirdSea == true)
+        end
+        if r.ThirdSeaLabel then
+            r.ThirdSeaLabel.Text = isSea3 and "Third Sea : <font color='#4ADE80'>✓</font>" or "Third Sea : <font color='#F87171'>✗</font>"
+        end
+        if r.RaceLabel then r.RaceLabel.Text = ov.RaceText and ("Race: " .. tostring(ov.RaceText)) or computeRaceDisplay() end
+        if r.BeliLabel then r.BeliLabel.Text = "Beli: " .. formatCommas(ov.Beli or State.Beli) end
+        if r.FragmentsLabel then r.FragmentsLabel.Text = "Fragments: " .. formatCommas(ov.Fragments or State.Fragments) end
+        if r.ExpTimerLabel then r.ExpTimerLabel.Text = "2x EXP: " .. (ov.ExpTimer and tostring(ov.ExpTimer) or formatExpTimer(State.DoubleExpSeconds)) end
+
+        -- Part 3 Right: Account Items
+        local stylesOwned, stylesTotal = computeMeleeCount()
+        local itemsOwned, itemsTotal = computeVaultCounts()
+        if ov.StylesOwned then stylesOwned = tonumber(ov.StylesOwned) or stylesOwned end
+        if ov.StylesTotal then stylesTotal = tonumber(ov.StylesTotal) or stylesTotal end
+        if ov.ItemsOwned then itemsOwned = tonumber(ov.ItemsOwned) or itemsOwned end
+        if ov.ItemsTotal then itemsTotal = tonumber(ov.ItemsTotal) or itemsTotal end
+        local secretsOwned = tonumber(ov.SecretsOwned or State.U30SecretsFound) or 0
+        local secretsTotal = tonumber(ov.SecretsTotal) or 40
+
+        if r.StylesPillLabel then r.StylesPillLabel.Text = string.format("Fighting Styles: %d/%d", stylesOwned, stylesTotal) end
+        if r.SecretsPillLabel then r.SecretsPillLabel.Text = string.format("Sea 1 Secrets: %d/%d", secretsOwned, secretsTotal) end
+        if r.VaultPillLabel then r.VaultPillLabel.Text = string.format("Items Vault: %d/%d", itemsOwned, itemsTotal) end
+        if r.RefreshBoneSwitch then r.RefreshBoneSwitch(true) end
+
+        -- Part 3 Bottom: 3-Column Checklist Grid
+        local liveChecks = computeChecklistMap()
+        if typeof(ov.Checklist) == "table" then
+            for k, v in pairs(ov.Checklist) do
+                liveChecks[k] = v == true
+            end
+        end
+        for itemName, entry in pairs(r.ChecklistDots or {}) do
+            local unlocked = liveChecks[itemName] == true
+            local col = unlocked and COLORS.Success or COLORS.StatusRed
+            entry.Dot.BackgroundColor3 = col
+            entry.Glow.Color = col
+        end
+
         local key = getRenderKey()
-        if force or key ~= lastRenderedKey then
+        if UI.DrawerOpen and (force or key ~= lastRenderedKey) then
             lastRenderedKey = key
-            renderTab()
+            renderDrawer()
+        elseif force or key ~= lastRenderedKey then
+            lastRenderedKey = key
         end
     end
 
+    UI.RefreshHooks.RefreshTelemetry = refreshTelemetry
     UI.RefreshHooks.UpdateResponsiveLayout = updateResponsiveLayout
-    lastRenderedKey = getRenderKey()
-    renderTab()
+    UI.RefreshHooks.SetDrawerOpen = setDrawerOpen
+    UI.RefreshHooks.ToggleDashboard = toggleDashboard
+
+    refreshTelemetry(true)
 end
+
+function UI.Toggle()
+    if UI.RefreshHooks.ToggleDashboard then
+        UI.RefreshHooks.ToggleDashboard()
+    end
+end
+
+function UI.SetDrawer(openFlag, tabId)
+    if typeof(tabId) == "string" then
+        UI.DrawerTab = tabId
+    end
+    if UI.RefreshHooks.SetDrawerOpen then
+        UI.RefreshHooks.SetDrawerOpen(openFlag)
+    end
+end
+
+function UI.Update(patch)
+    if typeof(patch) == "table" then
+        for k, v in pairs(patch) do
+            if k == "Checklist" and typeof(v) == "table" then
+                UI.Overrides.Checklist = UI.Overrides.Checklist or {}
+                for itemName, flag in pairs(v) do
+                    UI.Overrides.Checklist[itemName] = flag == true
+                end
+            else
+                UI.Overrides[k] = v
+            end
+        end
+    end
+    if UI.RefreshHooks.RefreshTelemetry then
+        UI.RefreshHooks.RefreshTelemetry(true)
+    end
+end
+
+env.GeminiKaitunUI = {
+    Update = UI.Update,
+    Toggle = UI.Toggle,
+    SetDrawer = UI.SetDrawer,
+}
 
 -- ============================================================================
 -- 11. LIFECYCLE, ANTI-AFK, CHARACTER HOOKS & TEARDOWN
@@ -3412,6 +4353,33 @@ local function Start()
                 VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
             end)
         end))
+    end
+
+    if Cfg.Performance.AutoRejoinOnKick then
+        local okErrConn, errConn = pcall(function()
+            return GuiService.ErrorMessageChanged:Connect(function()
+                local okMsg, msg = pcall(function() return GuiService:GetErrorMessage() end)
+                if okMsg and msg and msg ~= "" then
+                    WorldEvents.HandleKickOrError(msg)
+                end
+            end)
+        end)
+        if okErrConn and errConn then
+            trackConn(errConn)
+        end
+
+        -- Executor-safe fallback when GuiService.ErrorMessageChanged lacks RobloxScript capability
+        pcall(function()
+            local promptGui = CoreGui:FindFirstChild("RobloxPromptGui")
+            local overlay = promptGui and promptGui:FindFirstChild("promptOverlay")
+            if overlay then
+                trackConn(overlay.ChildAdded:Connect(function(child)
+                    if child and child.Name == "ErrorPrompt" then
+                        WorldEvents.HandleKickOrError("ErrorPrompt")
+                    end
+                end))
+            end
+        end)
     end
 
     trackConn(LocalPlayer.CharacterAdded:Connect(function(char)
@@ -3443,7 +4411,7 @@ local function Start()
     end)
 end
 
-local function Unload()
+Unload = function()
     State.Running = false
     State.Unloaded = true
     cancelTweens()
@@ -3467,11 +4435,17 @@ local function Unload()
 
     UI.ScreenGui = nil
     UI.MainFrame = nil
+    UI.TopBanner = nil
     UI.FloatingBtn = nil
+    UI.Refs = {}
+    table.clear(UI.AnimatedGradients)
+    env.GeminiKaitunUI = nil
+    env.GeminiKaitunUI_Unload = nil
     env.GeminiKaitun_Unload = nil
 end
 
 env.GeminiKaitun_Unload = Unload
+env.GeminiKaitunUI_Unload = Unload
 
 local API = {
     Config = Cfg,
